@@ -120,6 +120,9 @@ const MaxTriageNote = 500
 type EventFilter struct {
 	TokenID string
 	Status  string
+	// BeforeID, when set, lists only events with a smaller id: a cursor for paging past the
+	// list limit (docs/M23-dogfood.md §2.2).
+	BeforeID int64
 }
 
 type Tenant struct {
@@ -459,6 +462,10 @@ func (v *tenantView) ListEventsFiltered(ctx context.Context, f EventFilter, limi
 	if f.Status != "" {
 		q += ` AND status = ?`
 		args = append(args, f.Status)
+	}
+	if f.BeforeID > 0 {
+		q += ` AND id < ?`
+		args = append(args, f.BeforeID)
 	}
 	q += ` ORDER BY id DESC LIMIT ?`
 	args = append(args, clampLimit(limit))
