@@ -366,6 +366,14 @@ func (a *API) listEvents(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	limit, _ := strconv.Atoi(q.Get("limit"))
 	f := store.EventFilter{TokenID: q.Get("token"), Status: q.Get("status")}
+	if b := q.Get("before"); b != "" {
+		id, err := strconv.ParseInt(b, 10, 64)
+		if err != nil || id <= 0 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "before: an event id"})
+			return
+		}
+		f.BeforeID = id
+	}
 	if f.Status != "" && !store.ValidStatus(f.Status) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "status: open, acknowledged, resolved or false_positive"})
 		return

@@ -1,0 +1,53 @@
+name: Design partner feedback
+description: You ran Snare on real work for a while. Tell us how it went (docs/PARTNERS.md).
+title: "Feedback: "
+labels: ["design-partner"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for trying Snare. Don't paste secrets, real credentials, file paths or anything from your
+        code. The `snare noise` report is built to be shareable, but read it first.
+  - type: checkboxes
+    id: what
+    attributes:
+      label: What did you run?
+      options:
+        - label: Solo mode and the Claude Code hook (snare up)
+        - label: The MCP gateway (snare init)
+        - label: The GitHub Action
+  - type: input
+    id: days
+    attributes:
+      label: For how many days?
+      placeholder: "14"
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: Agent, OS and Snare version
+      placeholder: "Claude Code 2.x, macOS 15, snare 0.11.0"
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: snare noise report (optional)
+      description: "Output of `snare noise -days N -final`."
+      render: markdown
+  - type: textarea
+    id: fired
+    attributes:
+      label: What fired, and was it right?
+      description: The warnings and alerts you remember, and what the agent was actually doing.
+    validations:
+      required: true
+  - type: textarea
+    id: confusing
+    attributes:
+      label: What was confusing or got in the way?
+  - type: textarea
+    id: keep
+    attributes:
+      label: What would make you keep it on?

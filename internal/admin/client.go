@@ -71,8 +71,11 @@ func (c *Client) Events(tokenID string, limit int) ([]store.Event, error) {
 
 func (c *Client) EventsFiltered(f store.EventFilter, limit int) ([]store.Event, error) {
 	var evs []store.Event
-	err := c.do("GET", fmt.Sprintf("/api/events?token=%s&status=%s&limit=%d",
-		url.QueryEscape(f.TokenID), url.QueryEscape(f.Status), limit), nil, &evs)
+	path := fmt.Sprintf("/api/events?token=%s&status=%s&limit=%d", url.QueryEscape(f.TokenID), url.QueryEscape(f.Status), limit)
+	if f.BeforeID > 0 {
+		path += fmt.Sprintf("&before=%d", f.BeforeID)
+	}
+	err := c.do("GET", path, nil, &evs)
 	return evs, err
 }
 

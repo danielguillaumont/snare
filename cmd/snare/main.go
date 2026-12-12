@@ -83,6 +83,8 @@ func main() {
 		err = traceCmd(os.Args[2:])
 	case "pinlog":
 		err = pinlogCmd(os.Args[2:])
+	case "noise":
+		err = noiseCmd(os.Args[2:])
 	case "mint":
 		err = mint(os.Args[2:])
 	case "advise":
@@ -142,6 +144,7 @@ func usage() {
   snare ci start [-dir D] [-workspace W] [-env-names A,B] [-claude-settings F|none] [-mcp-config F] [-server-url U]
   snare ci check [-dir D] [-fail-on alert|warning|never] [-no-cleanup]
   snare pinlog keygen -out F | collect [-servers F] [-out F] | append [-dir D] [-snapshot F] | stats [-dir D] | verify [-url U] [-key K]
+  snare noise [-days 30] [-since YYYY-MM-DD] [-report FILE] [-final]
   snare trace -id N | -latest [-search DIRS] [-reads LOGS] [-github=false] [-report FILE] [-quarantine [-yes]]
   snare mint -kind K -label L [-memo M]
   snare events [-token ID] [-status open|acknowledged|resolved|false_positive] [-limit N]
