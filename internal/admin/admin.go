@@ -67,6 +67,13 @@ type API struct {
 	Beats store.BeatPolicy
 	Now   func() time.Time
 
+	// Relay is set when this server polls a relay (docs/M25-relay.md). LocalCallbackURL then
+	// replaces PublicURL as the callback for Snare's own components (hooks, gateways, decoy
+	// servers): they run on this machine and keep calling the local listener, while minted
+	// honey URLs call the relay.
+	Relay            *RelayInfo
+	LocalCallbackURL string
+
 	// OnMute, when set, is called after a tripwire is muted, so muting is never silent
 	// (docs/M19-solo-mode.md, Snare's own keys). It must not block.
 	OnMute func(store.Token)
@@ -143,6 +150,7 @@ func Routes() []Route {
 		{"POST /api/events/{id}/triage", AccessAdmin, h((*API).triageEvent)},
 		{"GET /api/incidents", AccessViewer, h((*API).listIncidents)},
 		{"GET /api/heartbeats", AccessViewer, h((*API).listHeartbeats)},
+		{"GET /api/relay", AccessViewer, h((*API).relayStatus)},
 		{"GET /api/incidents/{id}", AccessViewer, h((*API).getIncident)},
 		{"POST /api/sessions/{id}/release", AccessAdmin, h((*API).releaseSession)},
 		{"GET /api/sinks", AccessViewer, h((*API).listSinks)},
@@ -287,6 +295,9 @@ func (a *API) mint(w http.ResponseWriter, r *http.Request) {
 		base := strings.TrimRight(a.PublicURL, "/")
 		resp.URL = base + NormalizeURLPath(a.URLPath) + tok
 		resp.CallbackURL = base
+		if a.LocalCallbackURL != "" {
+			resp.CallbackURL = strings.TrimRight(a.LocalCallbackURL, "/")
+		}
 	}
 	if a.Zone != "" {
 		resp.Hostname = tok + "." + strings.TrimSuffix(a.Zone, ".")
@@ -622,6 +633,54 @@ func (a *API) testSink(w http.ResponseWriter, r *http.Request) {
 }
 
 // ---------------------------------------------------------------------------- heartbeat
+
+// RelayInfo is the relay this server polls.
+type RelayInfo struct {
+	Host  string
+	Every time.Duration
+}
+
+// RelayStatus is GET /api/relay: whether this server polls a relay, and how that is going.
+type RelayStatus struct {
+	Configured   bool       `json:"configured"`
+	Host         string     `json:"host,omitempty"`
+	EverySeconds float64    `json:"every_seconds,omitempty"`
+	Cursor       int64      `json:"cursor"`
+	Dropped      int64      `json:"dropped"`
+	LastOK       *time.Time `json:"last_ok,omitempty"`
+	LastError    string     `json:"last_error,omitempty"`
+	LastErrorAt  *time.Time `json:"last_error_at,omitempty"`
+	// Healthy: a poll succeeded within three intervals and nothing failed since.
+	Healthy bool `json:"healthy"`
+}
+
+func (a *API) relayStatus(w http.ResponseWriter, r *http.Request) {
+	if a.Relay == nil {
+		writeJSON(w, http.StatusOK, RelayStatus{})
+		return
+	}
+	st, err := a.Store.RelayState(r.Context())
+	if err != nil {
+		a.fail(w, "relay state", err)
+		return
+	}
+	now := time.Now
+	if a.Now != nil {
+		now = a.Now
+	}
+	out := RelayStatus{Configured: true, Host: a.Relay.Host, EverySeconds: a.Relay.Every.Seconds(), Cursor: st.Cursor,
+		Dropped: st.Dropped, LastError: st.LastError}
+	if !st.LastOK.IsZero() {
+		t := st.LastOK
+		out.LastOK = &t
+	}
+	if !st.LastErrorAt.IsZero() {
+		t := st.LastErrorAt
+		out.LastErrorAt = &t
+	}
+	out.Healthy = !st.LastOK.IsZero() && now().Sub(st.LastOK) <= 3*a.Relay.Every && !st.LastErrorAt.After(st.LastOK)
+	writeJSON(w, http.StatusOK, out)
+}
 
 // listHeartbeats rates the tenant's heartbeat channels (docs/M11-heartbeat.md §2).
 func (a *API) listHeartbeats(w http.ResponseWriter, r *http.Request) {

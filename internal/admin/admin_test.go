@@ -279,6 +279,7 @@ var success = map[string]int{
 	"GET /api/incidents":              200,
 	"GET /api/incidents/{id}":         200,
 	"GET /api/heartbeats":             200,
+	"GET /api/relay":                  200,
 	"POST /api/sessions/{id}/release": 200,
 	"POST /api/fingerprints":          200,
 	"GET /api/audit":                  200,

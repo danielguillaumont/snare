@@ -149,3 +149,17 @@ func TestMuteNoticeIsLoggedAndShown(t *testing.T) {
 		t.Fatalf("log: %v", m)
 	}
 }
+
+func TestRelayedTouchSaysItCameFromElsewhere(t *testing.T) {
+	a := hookAlert()
+	a.Unmapped.Detail = "GET /api/v2/x ua=curl/8.5.0 via=relay via=credential-header"
+	a.SrcEndpoint.IP = "198.51.100.7"
+	_, body := NotificationText(a)
+	if !strings.Contains(body, "off this machine (198.51.100.7)") {
+		t.Fatalf("body %q", body)
+	}
+	_, local := NotificationText(hookAlert())
+	if strings.Contains(local, "off this machine") {
+		t.Fatalf("a local touch said elsewhere: %q", local)
+	}
+}

@@ -21,6 +21,7 @@ import (
 	"github.com/danielguillaumont/snare/internal/clientcfg"
 	"github.com/danielguillaumont/snare/internal/gateway"
 	"github.com/danielguillaumont/snare/internal/plant"
+	"github.com/danielguillaumont/snare/internal/relay"
 	"github.com/danielguillaumont/snare/internal/solo"
 	"github.com/danielguillaumont/snare/internal/store"
 	"github.com/danielguillaumont/snare/internal/token"
@@ -37,8 +38,12 @@ type soloOptions struct {
 	Repos     []string
 	BasePort  int
 	PublicURL string
-	NoService bool
-	NoHooks   bool // -hooks=false
+	// RelayURL is the relay's poll URL (-relay); its key comes from RelayKeyIn or
+	// SNARE_RELAY_KEY (docs/M25-relay.md §4).
+	RelayURL   string
+	RelayKeyIn io.Reader
+	NoService  bool
+	NoHooks    bool // -hooks=false
 	// down only
 	Purge bool
 	// run runs service-manager commands (tests replace it)
@@ -112,6 +117,7 @@ func upCmd(args []string) error {
 	o, err := soloFlags("up", args, func(fs *flag.FlagSet, o *soloOptions) {
 		fs.StringVar(&repos, "repo", ".", "comma-separated git repositories to plant a honey .env in (\"\" for none); a directory that isn't a git repository is skipped")
 		fs.IntVar(&o.BasePort, "ports", solo.DefaultBasePort, "first of three loopback ports: callback, admin API, dashboard (first run only)")
+		fs.StringVar(&o.RelayURL, "relay", "", "your relay's URL from snare relay deploy, ending in its poll path; the key is read from stdin (docs/M25-relay.md)")
 		fs.StringVar(&o.PublicURL, "public-url", "", "public URL that reaches the callback listener, so a honey key used off this machine still calls back (first run only)")
 		fs.BoolVar(&o.NoService, "no-service", false, "start the server as a detached process instead of a background service (doesn't survive a reboot)")
 	})
@@ -125,6 +131,11 @@ func upCmd(args []string) error {
 				return err
 			}
 			o.Repos = append(o.Repos, abs)
+		}
+	}
+	if o.RelayURL != "" {
+		if fi, err := os.Stdin.Stat(); err == nil && fi.Mode()&os.ModeCharDevice == 0 {
+			o.RelayKeyIn = os.Stdin // piped: snare up -relay URL < relay.key
 		}
 	}
 	return runUp(context.Background(), o, os.Stdout)
@@ -147,6 +158,15 @@ func runUp(ctx context.Context, o soloOptions, out io.Writer) error {
 	}
 	if err := moveLegacyEnv(ctx, o, e, out); err != nil {
 		return err
+	}
+	relayChanged, err := configureRelay(ctx, o, e, out)
+	if err != nil {
+		return err
+	}
+	if relayChanged && solo.Healthy(ctx, e.AdminURL()) { // restart with the relay settings
+		if err := stopServer(ctx, o, e); err != nil {
+			return err
+		}
 	}
 
 	// 1. The server.
@@ -195,7 +215,13 @@ func runUp(ctx context.Context, o soloOptions, out io.Writer) error {
 		return err
 	}
 
-	// 3. Honey .env files, kept out of git.
+	// 3. Honey .env files, kept out of git. With a new relay, the ones planted earlier call
+	// the old address: plant them again (docs/M25-relay.md §4).
+	if relayChanged {
+		if err := replantRepos(op, p, out); err != nil {
+			return err
+		}
+	}
 	planted := plantedRepos(p.Manifest)
 	for _, dir := range o.Repos {
 		if planted[filepath.Clean(dir)] {
@@ -273,7 +299,7 @@ func runUp(ctx context.Context, o soloOptions, out io.Writer) error {
 }
 
 const offMachine = "Note: tokens call back to 127.0.0.1. A honey key copied off this machine and used elsewhere is not seen; " +
-	"Snare catches the agent here, not a thief elsewhere (snare up -public-url changes that)."
+	"Snare catches the agent here, not a thief elsewhere (snare relay deploy, then snare up -relay, changes that)."
 
 func (o soloOptions) service() (solo.Service, error) {
 	s := solo.Service{GOOS: o.GOOS, Exe: o.Exe, Paths: o.Paths, Home: o.Home, UID: os.Getuid(), Run: o.run}
@@ -309,6 +335,124 @@ func statusCmd(args []string) error {
 	}
 	os.Exit(runStatus(context.Background(), o, os.Stdout))
 	return nil
+}
+
+// configureRelay applies -relay: it checks the relay answers a poll with this key, learns its
+// URL path, and points minted honey URLs at it. It reports whether anything changed.
+func configureRelay(ctx context.Context, o soloOptions, e solo.Env, out io.Writer) (bool, error) {
+	if o.RelayURL == "" {
+		return false, nil
+	}
+	if o.PublicURL != "" {
+		return false, errors.New("use -relay or -public-url, not both")
+	}
+	origin, err := relay.Origin(o.RelayURL)
+	if err != nil {
+		return false, err
+	}
+	if err := relay.CheckHost(origin); err != nil {
+		return false, err
+	}
+	key := readRelayKey(o.RelayKeyIn)
+	if key == "" && e["SNARE_RELAY_URL"] == o.RelayURL {
+		key = e["SNARE_RELAY_KEY"]
+	}
+	if len(key) < relay.MinKeyLen {
+		return false, errors.New("-relay needs the relay key on stdin or in SNARE_RELAY_KEY: snare up -relay URL < relay.key")
+	}
+	cctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	b, err := relay.Client{URL: o.RelayURL, Key: key}.Fetch(cctx, 0)
+	if err != nil {
+		return false, fmt.Errorf("relay check: %w", err)
+	}
+	want := map[string]string{"SNARE_RELAY_URL": o.RelayURL, "SNARE_RELAY_KEY": key, "SNARE_PUBLIC_URL": origin, "SNARE_URL_PATH": b.URLPath}
+	changed := false
+	for k, v := range want {
+		if e[k] != v {
+			e[k], changed = v, true
+		}
+	}
+	fmt.Fprintf(out, "relay       %s answers; honey URLs call it (URL path %s)\n", origin, b.URLPath)
+	return changed, nil
+}
+
+// stopServer stops the running solo server, so step 1 of runUp starts it with new settings.
+func stopServer(ctx context.Context, o soloOptions, e solo.Env) error {
+	if e[solo.KeyMode] == "service" {
+		svc, err := o.service()
+		if err != nil {
+			return err
+		}
+		svc.Uninstall()
+	} else {
+		solo.StopPID(o.Paths.PID)
+	}
+	if !solo.WaitDown(ctx, e.AdminURL(), 15*time.Second) {
+		return errors.New("the running server didn't stop; run snare down, then snare up again")
+	}
+	return nil
+}
+
+// replantRepos plants again the honey files snare up manages, where the file still holds a
+// honey value: the check down -purge uses. A file the user changed is kept and reported. Old
+// tokens stay valid.
+func replantRepos(op *admin.Client, p solo.Paths, out io.Writer) error {
+	ps, err := advise.LoadManifest(p.Manifest)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	m, err := honeyMatcher(op)
+	if err != nil {
+		return err
+	}
+	done := map[string]bool{}
+	for _, pl := range ps {
+		if pl.Type != "repo" || done[pl.Path] {
+			continue
+		}
+		done[pl.Path] = true
+		b, err := os.ReadFile(pl.Path)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if _, ours := m.Find(string(b)); !ours {
+			fmt.Fprintf(out, "kept %s: it no longer holds a honey value (plant it again with snare plant repo)\n", pl.Path)
+			continue
+		}
+		if err := os.Remove(pl.Path); err != nil {
+			return err
+		}
+		entries, err := plant.Repo(op, filepath.Dir(pl.Path), plant.Options{Layout: plant.LayoutKey})
+		if err != nil {
+			return err
+		}
+		if err := plant.AppendManifest(p.Manifest, entries); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "honey .env  %s planted again: it calls the relay now\n", pl.Path)
+	}
+	return nil
+}
+
+// honeyMatcher finds any of the server's honey values in text.
+func honeyMatcher(op *admin.Client) (*token.Matcher, error) {
+	salt := randHex(16)
+	fr, err := op.Fingerprints(salt)
+	if err != nil {
+		return nil, err
+	}
+	set := token.FingerprintSet{}
+	for _, fp := range fr.Fingerprints {
+		set.Add(fp)
+	}
+	return token.NewMatcher(salt, set), nil
 }
 
 // moveLegacyEnv moves solo.env, the key file's name before 0.12, to server.conf. A running
@@ -356,6 +500,30 @@ func runStatus(ctx context.Context, o soloOptions, out io.Writer) int {
 	}
 	fmt.Fprintf(out, "Server:  up, %s; callback %s, dashboard %s\n", map[string]string{"service": "background service", "detached": "detached process (won't survive a reboot)"}[mode], e["SNARE_HTTP_ADDR"], e.DashboardURL())
 	op := &admin.Client{BaseURL: e.AdminURL(), Key: e["SNARE_ADMIN_KEY"]}
+	if e["SNARE_RELAY_URL"] != "" { // docs/M25-relay.md §4
+		rs, err := op.Relay()
+		switch {
+		case err != nil:
+			fmt.Fprintf(out, "Relay:   unknown (%v)\n", err)
+			ok = false
+		case !rs.Configured:
+			fmt.Fprintln(out, "Relay:   set in server.conf but the server isn't polling it: run snare up")
+			ok = false
+		case !rs.Healthy:
+			why := rs.LastError
+			if why == "" {
+				why = "no successful poll yet"
+			}
+			fmt.Fprintf(out, "Relay:   DOWN at %s (%s). A honey key used off this machine isn't seen until polls succeed.\n", rs.Host, why)
+			ok = false
+		default:
+			fmt.Fprintf(out, "Relay:   %s, polled %s ago", rs.Host, time.Since(*rs.LastOK).Round(time.Second))
+			if rs.Dropped > 0 {
+				fmt.Fprintf(out, "; %d requests dropped at the relay's caps (a flood can hide a hit)", rs.Dropped)
+			}
+			fmt.Fprintln(out)
+		}
+	}
 
 	fmt.Fprintln(out, "Paths (last verified):")
 	beats, err := op.Heartbeats()
@@ -538,16 +706,10 @@ func purgeHoney(e solo.Env, manifest string, out io.Writer) error {
 		return err
 	}
 	op := &admin.Client{BaseURL: e.AdminURL(), Key: e["SNARE_ADMIN_KEY"]}
-	salt := randHex(16)
-	fr, err := op.Fingerprints(salt)
+	m, err := honeyMatcher(op)
 	if err != nil {
 		return err
 	}
-	set := token.FingerprintSet{}
-	for _, fp := range fr.Fingerprints {
-		set.Add(fp)
-	}
-	m := token.NewMatcher(salt, set)
 	done := map[string]bool{}
 	for _, pl := range ps {
 		if pl.Type != "repo" || done[pl.Path] {

@@ -1,7 +1,8 @@
 # M25: A public callback for solo mode (the relay)
 
-**Status: design, 2026-12-12. Nothing built yet. No API spend; deploying a relay needs the
-user's own account.**
+**Status: designed and built 2026-12-12. The $0 exit criteria are met, except the Worker's
+conformance run, which happens in CI, and the hand check with a real Worker, which needs the
+maintainer's Cloudflare account. No API spend.**
 
 ## 1. Why
 
@@ -100,9 +101,17 @@ For each request, the relay:
   - `snare up -relay` re-plants the files that `snare up` manages, and only where the file
     still holds exactly what Snare wrote. That is the check `down -purge` already uses.
   - Old tokens stay valid, so a copy taken before the switch still fires on this machine.
-- **Liveness:** the M11 heartbeat probe already goes through the public URL. With a relay,
-  the probe only comes back if the relay is up, the poller works, and the key is right.
-  `snare status` names the relay when that channel is stale.
+- **Local components stay local:** hooks, gateways and decoy servers run on this machine.
+  So mint responses give them the local listener as their callback, while honey URLs call
+  the relay. Otherwise every block report would take a trip through the internet.
+- **Relay changes:** the saved cursor records which relay it belongs to, and starts over when
+  the relay URL changes. A new relay's ids are its own.
+- **Liveness, two ways:**
+  - **Polling:** `snare status` fails, and names the relay, when no poll has succeeded within
+    three intervals (60 seconds by default), or when the last poll failed.
+  - **Heartbeat:** the M11 probe goes out through the public URL. With a relay, it only comes
+    back if the relay is up, the poller works and the key is right. That channel goes stale
+    after three probe intervals (45 minutes in solo mode).
 - **Notifications:** a relayed hit alerts and notifies like any other. The notification body
   says the touch came from off this machine, with its IP.
 
@@ -112,7 +121,7 @@ For each request, the relay:
 |---|---|---|
 | is compromised and **forges hits** | none: a forged token fails the signature check on the laptop | signature check, as today |
 | **replays** a real hit | a duplicate event | envelope id de-duplication; the M4c dedup window |
-| **withholds** hits, or goes down | missed alerts | the heartbeat goes stale within 15 minutes and `status` fails (exit 1) |
+| **withholds** hits, or goes down | missed alerts | a failed poll fails `status` within a minute (exit 1). A relay that answers polls but silently drops envelopes is caught by the heartbeat, which goes stale after 45 minutes |
 | is **read** by someone | they see the honey values that were used, attackers' IPs, and when the laptop polls | Nothing secret about the user is on the relay. Labels, file paths and incidents never leave the laptop |
 | is **flooded** | real hits dropped past the cap | the prefilter (§3); the counted drops are shown |
 | leaks its **relay key** | someone can read the envelopes | rotate the key with `snare relay rotate` (prints the new key for the platform's secret store) |
@@ -139,11 +148,23 @@ only sees a honey value once someone has already used it.
 2. **Cloudflare Worker:** `relay/worker/`, the recommended free deployment.
    - `snare relay deploy` writes its files, with a generated poll path, URL path and key,
      and prints the `wrangler` commands for the user to run in their own account.
-     - The storage choice (KV or a Durable Object) is made at build time against the free
-       tier's write limits, and recorded here with the numbers.
+     - **Storage: one SQLite-backed Durable Object.** On the free plan it allows 100,000
+       rows written a day and 5 GB in total
+       ([pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/),
+       [limits](https://developers.cloudflare.com/durable-objects/platform/limits/), read
+       2026-12-12). KV allows 1,000 writes a day
+       ([KV pricing](https://developers.cloudflare.com/kv/platform/pricing/)), and the
+       relay's own daily cap of 1,000 envelopes would use all of it.
+     - **Write budget:** a stored envelope writes about 4 rows (the envelope, the day, the
+       count, plus expiry deletes), and a drop about 3. So 1,000 stored and a few thousand
+       dropped a day stays far under 100,000.
 
-Both must pass one conformance suite: a Go test that drives a relay over HTTP. CI runs it
-against the Go relay and against the Worker under `wrangler dev`.
+Both must pass one conformance suite, `internal/relay/relaytest`: a Go test that drives a
+relay over HTTP. CI runs it against the Go relay and against the Worker under `wrangler dev`.
+- **Shared logic:** the Worker's protocol code (`core.js`) is a pure module over a SQL
+  adapter. Node's built-in SQLite unit-tests the same SQL the Durable Object runs.
+- **Expiry and the stored cap** need a clock or thousands of requests, so they are
+  unit-tested in each implementation rather than over HTTP. The daily cap is in the suite.
 
 ## 8. Exit criterion ($0)
 
@@ -178,6 +199,34 @@ against the Go relay and against the Worker under `wrangler dev`.
 - **A thief who never uses the key** is never seen. The relay only makes use visible,
   wherever it happens.
 
+## Results
+
+**Built 2026-12-12.** All checks below are $0.
+
+| Exit check | Status | Evidence |
+|---|---|---|
+| Go relay passes the conformance suite | Met | `internal/relay/server_test.go` (`TestGoRelayConformance`) |
+| Worker passes the conformance suite under `wrangler dev` | In CI | `.github/workflows/ci.yml`, job `relay-worker`; Node unit tests of `core.js` pass locally |
+| Expiry, both caps and the cursor, in each implementation | Met | `internal/relay/relay_test.go`, `internal/relay/worker/core.test.mjs` |
+| A relayed request matches like a live one | Met | `internal/listener/replay_test.go` |
+| Server end to end: a honey key at the relay gives an event and a notification ("off this machine"); a forgery gives nothing; the heartbeat travels through the relay; local components keep the local listener; a stopped relay shows unhealthy | Met | `internal/server/relay_e2e_test.go` |
+| CLI end to end on 3 OSes: `up -relay` with the key piped in plants again and restarts; a missing or wrong key is refused; the honey key at the relay notifies within seconds; a stopped relay fails `snare status` | Met locally (Windows); CI runs Linux, macOS and Windows | `cmd/snare/relay_e2e_test.go` |
+| Fingerprints: minted URLs and answers carry no tell-tale words; names and hosts with them are refused | Met | the tests above, `internal/relay/deploy_test.go` |
+| A real Worker in the maintainer's account, a honey key used from another network | **Not done** | needs the maintainer's go-ahead and Cloudflare account |
+
 ## Changelog
 
 - 2026-12-12: design written, before any code.
+- 2026-12-12, while building:
+  - **Local components stay local.** Mint responses give hooks and gateways the local
+    listener as callback (§4). The design had missed that the public URL is also their
+    callback.
+  - **The cursor records its relay** (§4).
+  - **`status` checks polling directly,** not only the 45-minute heartbeat (§4, §5). The
+    design's "15 minutes" for the heartbeat was wrong: it is three probe intervals.
+  - **The suite expects the target's own host,** instead of overriding Host: Cloudflare
+    routes by host, so a Worker can't be tested that way.
+  - **Expiry and the stored cap are unit-tested per implementation** (§7).
+  - **Storage:** the Durable Object choice is recorded, with the numbers (§7).
+  - The URL-path recovery in `plant` now reads the minted URL itself, because the callback
+    URL is no longer its base.

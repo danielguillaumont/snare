@@ -231,7 +231,10 @@ func TestURLPathOf(t *testing.T) {
 	}{
 		{admin.MintResponse{Token: "abc", URL: "https://cb.test/v1/abc", CallbackURL: "https://cb.test"}, "/v1/"},
 		{admin.MintResponse{Token: "abc", URL: "https://cb.test/api/v2/abc", CallbackURL: "https://cb.test/"}, "/api/v2/"},
-		{admin.MintResponse{Token: "abc", URL: "https://other.test/v1/abc", CallbackURL: "https://cb.test"}, ""},
+		// With a relay, honey URLs call the relay and components call the local listener
+		// (docs/M25-relay.md): the path still comes from the minted URL.
+		{admin.MintResponse{Token: "abc", URL: "https://relay.example.net/v1/abc", CallbackURL: "http://127.0.0.1:47801"}, "/v1/"},
+		{admin.MintResponse{Token: "abc", URL: "https://cb.test/v1/xyz", CallbackURL: "https://cb.test"}, ""},
 		{admin.MintResponse{Token: "abc", URL: "", CallbackURL: ""}, ""},
 	}
 	for _, c := range cases {
