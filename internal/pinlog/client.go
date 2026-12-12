@@ -18,9 +18,9 @@ import (
 // DefaultURL is where the log is published (docs/M22-pin-log.md §2.1).
 const DefaultURL = "https://danielguillaumont.github.io/snare/pinlog/"
 
-// PublicKey is the log's Ed25519 key, base64. Empty until the maintainer publishes one; with
-// no key, planting doesn't turn the check on.
-const PublicKey = ""
+// PublicKey is the log's Ed25519 key, base64; also published as key.txt next to the log.
+// Planting turns the check on with it (docs/M22-pin-log.md §2.4).
+const PublicKey = "iEcMyaXMQHHg9LZACLzo3iCxFPbv+b5FMjYjt7KepfU="
 
 // RefreshAfter is how old the cache may get before a background fetch.
 const RefreshAfter = 24 * time.Hour
