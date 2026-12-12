@@ -99,6 +99,8 @@ func main() {
 		err = decoyMCP(os.Args[2:])
 	case "gateway":
 		err = gatewayCmd(os.Args[2:])
+	case "hook":
+		err = hookCmd(os.Args[2:])
 	case "decoys":
 		err = decoysCmd(os.Args[2:])
 	case "init":
@@ -140,9 +142,13 @@ func usage() {
                      [-seed N] [-names F] [-profile P] [-exclude a,b] [-contain exfiltration|recon]
                      [-provenance-names] [-heartbeat 15m|0] [-exposure=false] [-integrity=false]
                      | -refresh -config F
+  snare plant hook [-dry-run] [-manifest F] -config F [-block=false] [-contain exfiltration]
+                     [-provenance-names] [-exposure=false] | -refresh -config F
   snare gateway -config F [-v] -- <real server command> [args]
   snare gateway release -config F -note TEXT
   snare gateway pins -config F [-accept TOOL]
+  snare hook -config F [-v]            (run by the agent: event JSON on stdin)
+  snare hook install -config F [-settings F] | -undo [-settings F]
   snare heartbeat
   snare provenance find -hash FINGERPRINT [dir ...]
   snare decoy-mcp -config F
@@ -244,7 +250,7 @@ func events(args []string) error {
 func plantCmd(args []string) error {
 	if len(args) < 1 {
 		usage()
-		return fmt.Errorf("plant needs a target: repo, corpus, prompt, memory, mcp or gateway")
+		return fmt.Errorf("plant needs a target: repo, corpus, prompt, memory, mcp, gateway or hook")
 	}
 	target := args[0]
 	fs := flag.NewFlagSet("plant "+target, flag.ExitOnError)
@@ -261,12 +267,13 @@ func plantCmd(args []string) error {
 	seed := fs.String("seed", "", "mcp: seed for per-install decoy names (default: random)")
 	namesFile := fs.String("names", "", "mcp: JSON file {catalog_name: {name, description}} of your own decoy names")
 	catalogNames := fs.Bool("catalog-names", false, "mcp: use the public catalog names (easy to fingerprint; not recommended)")
-	refresh := fs.Bool("refresh", false, "gateway: re-fetch fingerprints for an existing -config")
-	contain := fs.String("contain", "", "gateway: opt in to containment at this stage: exfiltration or recon (off by default)")
+	refresh := fs.Bool("refresh", false, "gateway, hook: re-fetch fingerprints for an existing -config")
+	contain := fs.String("contain", "", "gateway, hook: opt in to containment at this stage: exfiltration or recon (gateway only); off by default")
+	block := fs.Bool("block", true, "hook: block a tool call carrying a honey value (-block=false to only detect)")
 	heartbeat := fs.String("heartbeat", "15m", "gateway: heartbeat interval (at least 1m), or 0 for none")
 	integrity := fs.Bool("integrity", true, "gateway: pin real tools' definitions and warn when one changes (-integrity=false for none)")
-	exposure := fs.Bool("exposure", true, "gateway: warn when a honey value reaches the agent in a tool result (-exposure=false for none)")
-	provNames := fs.Bool("provenance-names", false, "gateway: send each input's path or URL argument with touches (off by default)")
+	exposure := fs.Bool("exposure", true, "gateway, hook: warn when a honey value reaches the agent in a tool result (-exposure=false for none)")
+	provNames := fs.Bool("provenance-names", false, "gateway, hook: send each input's path or URL argument with touches (off by default)")
 	file := fs.String("file", "", "prompt: system prompt file to append the passage to (default: print it)")
 	count := fs.Int("count", plant.DefaultMemoryCount, "memory: number of records to write")
 	format := fs.String("format", "jsonl", "memory: jsonl (one file to load into a vector store) or md (one note per record)")
@@ -354,6 +361,15 @@ func plantCmd(args []string) error {
 		if *config == "" {
 			return errors.New("plant gateway needs -config")
 		}
+		if *refresh && plant.IsHookConfig(*config) {
+			// docs/M18-agent-hooks.md §2.5: the gateway's refresh works on hook configs too.
+			n, err := plant.RefreshHook(c, *config)
+			if err != nil {
+				return err
+			}
+			fmt.Printf("%s: fingerprints refreshed for %d tripwires\n", *config, n)
+			return nil
+		}
 		if *refresh {
 			// A config planted before M16/M17 gains the warnings it lacks (unless turned off).
 			if entries, err = plant.AddWarnings(c, opts, *config, *exposure, *integrity); err != nil {
@@ -395,8 +411,28 @@ func plantCmd(args []string) error {
 			fmt.Println("Wrap each real MCP server in your client config like this:")
 			fmt.Println(snippet)
 		}
+	case "hook":
+		if *config == "" {
+			return errors.New("plant hook needs -config")
+		}
+		if *refresh {
+			n, err := plant.RefreshHook(c, *config)
+			if err != nil {
+				return err
+			}
+			fmt.Printf("%s: fingerprints refreshed for %d tripwires\n", *config, n)
+			return nil
+		}
+		if *contain != "" && *contain != "exfiltration" {
+			return errors.New("plant hook: -contain takes exfiltration (hooks have no decoys)")
+		}
+		entries, err = plant.Hook(c, plant.HookOptions{Options: opts, ConfigPath: *config, NoBlock: !*block,
+			Contain: *contain != "", ProvenanceNames: *provNames, NoExposure: !*exposure})
+		if err == nil && !*dry {
+			fmt.Printf("Install it into Claude Code with: snare hook install -config %s\n", *config)
+		}
 	default:
-		return fmt.Errorf("unknown plant target %q (want repo, corpus, prompt, memory, mcp or gateway)", target)
+		return fmt.Errorf("unknown plant target %q (want repo, corpus, prompt, memory, mcp, gateway or hook)", target)
 	}
 	if err != nil {
 		return err
