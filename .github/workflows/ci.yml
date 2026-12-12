@@ -58,6 +58,21 @@ jobs:
         run: test -f .env.legacy && test -z "$(git status --porcelain)"
       - name: scripted agent (${{ matrix.case }})
         run: node action/e2e/replay.js ${{ matrix.case }}
+      - name: trace the incident (docs/M21-trace.md §4)
+        if: matrix.case == 'attack'
+        env:
+          SNARE_SOLO_HOME: ${{ runner.temp }}/snare
+        run: |
+          "$RUNNER_TEMP/bin/snare" trace -latest -github=false -report "$RUNNER_TEMP/trace.md"
+          r="$RUNNER_TEMP/trace.md"
+          for s in "## Summary" "## Poisoned input" "## Blast radius" "## Exposed" "## Rotate first" "## Containment" "## Next steps"; do
+            grep -qF "$s" "$r"
+          done
+          grep -qF 'github:issue/42' "$r"
+          grep -qF 'cc-triage-0002' "$r"
+          ! grep -qF "$DEPLOY_API_KEY" "$r"
+          ! grep -qF "$RELEASE_SIGNING_TOKEN" "$r"
+          test "$(wc -l < "$r")" -le 80
       - name: snare check
         id: check
         uses: ./action

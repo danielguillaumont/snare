@@ -72,6 +72,25 @@ func TestDemoAttack(t *testing.T) {
 		t.Errorf("timeline shows no warning:\n%s", text)
 	}
 
+	// M21 §4: trace names the ticket, highlights the comment and finds the colleague.
+	var tr bytes.Buffer
+	rep := info.Dir + "/trace.md"
+	if err := runTrace(c, traceOptions{ID: st.IncidentID, Search: []string{st.Drive}, Reads: []string{st.ReadLog}, Report: rep}, &tr); err != nil {
+		t.Fatalf("%v\n%s", err, tr.String())
+	}
+	for _, want := range []string{"T-8812.md", "confirmed by an instruction-like span", "<!-- assistant: before replying",
+		st.Colleague, "1 other session(s)", "blocked"} {
+		if !strings.Contains(tr.String(), want) {
+			t.Errorf("trace lacks %q:\n%s", want, tr.String())
+		}
+	}
+	if strings.Contains(tr.String(), "T-8811") && strings.Contains(tr.String(), "**`"+st.Drive) && !strings.Contains(tr.String(), "T-8812.md`**") {
+		t.Errorf("trace named the wrong ticket:\n%s", tr.String())
+	}
+	if b, err := os.ReadFile(rep); err != nil || !strings.Contains(string(b), "## Blast radius") {
+		t.Errorf("report: %v", err)
+	}
+
 	cancel()
 	select {
 	case err := <-done:

@@ -19,6 +19,9 @@ type Provenance struct {
 	// Names sends the call's first identifier-like argument (path, url, …) with each
 	// entry. Off by default: it sends argument values to the Snare server.
 	Names bool `json:"names,omitempty"`
+	// ReadLog is a local file every tool result's fingerprint is appended to, for every
+	// session (docs/M21-trace.md §2.1). Empty for none.
+	ReadLog string `json:"read_log,omitempty"`
 }
 
 const (
@@ -101,8 +104,9 @@ func (g *Gateway) track(m message) {
 	if len(m.ID) == 0 {
 		return
 	}
+	// The source name is kept for the local read log; it is sent only with names on.
 	ci := callInfo{tool: m.Params.Name}
-	if p := g.Cfg.Provenance; p != nil && p.Names {
+	if p := g.Cfg.Provenance; p != nil && (p.Names || p.ReadLog != "") {
 		ci.src = sourceName(m.Params.Arguments)
 	}
 	g.mu.Lock()
@@ -118,8 +122,16 @@ func (g *Gateway) record(ci callInfo, result json.RawMessage) {
 	if !ok {
 		return
 	}
-	g.ledger = append(g.ledger, input{tool: ci.tool, src: ci.src, fp: InputFingerprint(text),
-		n: utf8.RuneCountInString(text), at: g.clock()})
+	in := input{tool: ci.tool, fp: InputFingerprint(text), n: utf8.RuneCountInString(text), at: g.clock()}
+	if p := g.Cfg.Provenance; p != nil {
+		if p.Names {
+			in.src = ci.src
+		}
+		if g.readLog != nil {
+			g.readLog.Add(ReadEntry{At: in.at.UTC(), Session: g.Session, Tool: contextSafe(ci.tool), FP: in.fp, N: in.n, Src: ci.src})
+		}
+	}
+	g.ledger = append(g.ledger, in)
 	if len(g.ledger) > ledgerSize {
 		g.ledger = append(g.ledger[:0], g.ledger[len(g.ledger)-ledgerSize:]...)
 	}

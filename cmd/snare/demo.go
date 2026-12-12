@@ -107,10 +107,11 @@ Snare demo is running. Nothing leaves this machine and no model is called.
 
   From another terminal, set SNARE_ADMIN_URL=%s and SNARE_ADMIN_KEY=%s,
   then run: snare incidents -id %d
+  and trace it: snare trace -id %d -search %s -reads %s
 
   Everything lives in %s and is deleted on exit.
   Ctrl-C to stop.
-`, info.DashboardURL, info.ViewerKey, info.AdminURL, info.AdminKey, st.IncidentID, dir)
+`, info.DashboardURL, info.ViewerKey, info.AdminURL, info.AdminKey, st.IncidentID, st.IncidentID, st.Drive, st.ReadLog, dir)
 		if o.ready != nil {
 			o.ready(info)
 		}
