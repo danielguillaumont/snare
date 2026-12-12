@@ -143,7 +143,8 @@ func TestOwnStateContentHunts(t *testing.T) {
 		for _, f := range fs {
 			if rel, err := filepath.Rel(h.home, absUnder(h.home, f.File)); err == nil && h.isSnare(filepath.ToSlash(rel)) {
 				k := "gitleaks " + filepath.ToSlash(rel)
-				rep.Why[k] = append(rep.Why[k], fmt.Sprintf("rule %s, line %d", f.RuleID, f.StartLine))
+				rep.Why[k] = append(rep.Why[k], fmt.Sprintf("rule %s, line %d: %s", f.RuleID, f.StartLine,
+					redactedLine(filepath.Join(h.home, rel), f.StartLine)))
 			}
 		}
 	} else {
@@ -231,7 +232,11 @@ func setUpHuntHome(t *testing.T) huntHome {
 	// A short root: t.TempDir paths (/tmp/TestOwnStateContentHunts123/001/...) are 40-character
 	// runs of letters, digits and slashes, which a real home path isn't, and the base64 grep
 	// matches them (spec changelog).
-	work, err := os.MkdirTemp("", "m26")
+	root := ""
+	if runtime.GOOS != "windows" {
+		root = "/tmp" // macOS's $TMPDIR (/var/folders/xx/.../T) is itself such a run
+	}
+	work, err := os.MkdirTemp(root, "m26")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -349,6 +354,26 @@ func matchContext(t *testing.T, grep, pattern, file string) []string {
 		out = append(out, fmt.Sprintf("%s<%d chars>", pre, m[1]-m[0]))
 	}
 	return out
+}
+
+var longRun = regexp.MustCompile(`[A-Za-z0-9+/_=-]{16,}`)
+
+// redactedLine returns line n (from 1) of file with every run of 16 or more key-like
+// characters replaced by its length, so the report shows the shape and no value.
+func redactedLine(file string, n int) string {
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return err.Error()
+	}
+	ls := strings.Split(string(b), "\n")
+	if n < 1 || n > len(ls) {
+		return "?"
+	}
+	l := longRun.ReplaceAllStringFunc(strings.TrimSpace(ls[n-1]), func(m string) string { return fmt.Sprintf("<%d>", len(m)) })
+	if len(l) > 160 {
+		l = l[:160] + "..."
+	}
+	return l
 }
 
 // gnuGrep returns GNU grep: grep, or ggrep (Homebrew's name on macOS).

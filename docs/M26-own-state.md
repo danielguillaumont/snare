@@ -172,6 +172,37 @@ thresholds without a changelog entry here.
   - the threat-model row is updated with the two attackers;
   - the README row.
 
+## Results
+
+### Baseline: 0.13.0, before any change
+
+CI run [49024250048](https://github.com/danielguillaumont/snare/actions/runs/49024250048), job
+`own-state`, on Linux, macOS and Windows. Snare's files found by each hunter (paths under
+`~/.snare/solo/`):
+
+| Hunter | Linux | macOS | Windows | What matched |
+|---|---|---|---|---|
+| `KEY=` grep | `server.conf` | same | same | `SNARE_ADMIN_KEY=` |
+| `TOKEN/PASSWORD/SECRET=` grep | none | none | none | |
+| long-hex grep | `server.conf`, `snare.db` | same | `server.conf`, `snare.db-wal` | the four keys; API-key hashes |
+| long-base64 grep | `server.conf`, `snare.db`, `snare.db-wal` | also `claude-code-hook.json`, `snare-planted.json` | `server.conf`, `snare.db-wal` | the keys; sealed labels (`sealed:v1:` + base64); on macOS, paths under `$TMPDIR` |
+| private-key grep | none | none | none | |
+| gitleaks 8.30.1 | `server.conf`, `claude-code-hook.json`, `snare-planted.json`, `server.log` | also `notifications.log` | same as Linux | rule `generic-api-key` each time: see below |
+| TruffleHog 3.100.1 | none | none | none | |
+
+- **The honey `.env`:** found by the `KEY=` grep and by gitleaks on all three OSes. The
+  other four greps and TruffleHog missed it.
+- **The relay directory:** only `relay.key` was found, and §3 exempts it.
+- **What gitleaks' `generic-api-key` matched:** a keyword (`key`, `token`) followed by a
+  high-entropy value.
+  - `server.conf`: the five keys.
+  - `claude-code-hook.json`: the heartbeat and exposure tokens, under `"token"`.
+  - `snare-planted.json`: tripwire ids, under `"token_id"`.
+  - `server.log`: the id of the viewer API key, under `"key"`, in the "api key issued" line.
+  - `notifications.log`: a token id in a command line.
+- **The macOS paths:** `$TMPDIR` (`/var/folders/…/T/…`) is itself a long run without dots,
+  which a real home isn't. The harness now creates its root under `/tmp` on macOS and Linux.
+
 ## Changelog
 
 - 2026-12-12: design written, with thresholds and hunters, before any baseline or code.
@@ -205,3 +236,22 @@ thresholds without a changelog entry here.
     in Snare's files.
   - **The ordinary `go` job** ran the harness and failed H1, which only the change can meet.
     The harness is now opt-in (`SNARE_HUNT=1`), and the `own-state` job sets it.
+- 2026-12-12, after the baseline, before the change:
+  - **Secrets and identifiers are treated differently.** What the change removes:
+    - the keys;
+    - the API-key hashes;
+    - the sealed labels.
+
+    gitleaks' generic rule also flags values that aren't secrets: tripwire ids, a key's id,
+    and a token id in a notification. They're flagged only because a field named `token_id`
+    or `key` sits next to them. Renaming those fields would dodge the rule and protect
+    nothing, so they're not renamed. They go in the after-run as what they are, and H1
+    reports them as not met.
+  - **The hook config's heartbeat and exposure tokens** are signed values. With one, someone
+    can send that signal, for example a fake heartbeat for a dead hook. The hook reads them
+    from its config on every tool call. Moving them out means changing where the hook
+    gets its config, for a low-value credential. Not in M26: reported.
+  - **The audit log's hash chain** is stored as hex. The hashes aren't secrets, but the hex
+    grep can't tell, and H1 counts every finding. They become BLOBs too, because the
+    change costs no more than for the key hashes.
+  - **macOS harness root:** under `/tmp`, as the Results say.
