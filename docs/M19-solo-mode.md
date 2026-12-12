@@ -210,8 +210,16 @@ runs.
 **Not shown yet:**
 - A real notification on macOS and Linux. CI runs `SNARE_NOTIFY=log`, since runners have no
   desktop.
-- Real service registration on any OS. It is golden-tested only. The Windows scheduled task is
-  next to check by hand; this section will record the result.
+- Real service registration on macOS and Linux. It is golden-tested only.
+
+**The real Windows scheduled task** (development laptop, by hand, 2026-12-11), using a throwaway
+state directory with hooks off:
+- `snare up` registered the `Snare` logon task, and Task Scheduler reported it `Running`
+  (Interactive only).
+- `snare status` exited 0, with the `http` path verified 6 s earlier.
+- No snare or conhost window was visible.
+- `snare down -purge` deleted the task (a query then found none), stopped the server and
+  removed the state.
 
 **Found while building:**
 - An M18 alert said a hook-blocked call "froze the session". Hooks block one call and freeze
@@ -226,5 +234,5 @@ runs.
 - 2026-12-11: design registered before implementation.
 - 2026-12-11: built. Added `SNARE_NOTIFY=log`, `SNARE_LOG` and `SNARE_PID_FILE` (server log
   and PID for the service and for `down`), and `SNARE_SOLO_HOOKS`, so `status` respects
-  `up -hooks=false`. The stale-gateway rule above is new. Real service registration is still
-  to be checked.
+  `up -hooks=false`. The stale-gateway rule above is new.
+- 2026-12-11: the real Windows scheduled task was checked by hand; see Results.
