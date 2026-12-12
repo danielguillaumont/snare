@@ -214,7 +214,7 @@ Built 2026-12-12. $0: no model was called.
 **Not met yet:**
 - **The Marketplace listing.** It needs the `snare-action` repository and acceptance of the
   Marketplace terms by the maintainer.
-- **Downloads.** The default `snare-version` (0.10.0) has to be released before a `uses:`
+- **Downloads.** The default `snare-version` (0.10.1) has to be released before a `uses:`
   without `snare-path` can download it.
 - **Real agents.** The 20 benign sessions are scripted, not real agent jobs. The optional ≤ $1
   real run from NEXT-GEAR was not spent.
