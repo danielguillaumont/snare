@@ -172,7 +172,9 @@ runs.
 - **Instead, `snare up -public-url URL`** mints tokens with a public callback URL the user
   already routes to the local listener (their own server, or a tunnel they run). Status then
   stops printing the off-machine line.
-- **Revisit** if M23's design partners ask for it.
+- **Revisited in [M25](M25-relay.md):** M24 showed that use off the machine is where an
+  s1ngularity-style theft can still be caught. M25 is a relay the user deploys in their own
+  account, not one this project runs.
 
 ## 3. Limits
 
