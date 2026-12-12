@@ -33,7 +33,10 @@ async function resolveSnare(env) {
   const dest = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP || os.tmpdir(), 'snare-bin-'));
   const file = path.join(dest, a.file);
   fs.writeFileSync(file, archive);
-  execFileSync('tar', ['-xf', file, '-C', dest]); // bsdtar on Windows reads zip too
+  // On Windows, Windows' own bsdtar: it reads zip, and a GNU tar earlier on PATH (Git's)
+  // would take "C:" in the path for a remote host.
+  const tar = process.platform === 'win32' ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
+  execFileSync(tar, ['-xf', file, '-C', dest]);
   const exe = path.join(dest, a.dir, a.exe);
   if (process.platform !== 'win32') fs.chmodSync(exe, 0o755);
   return exe;
