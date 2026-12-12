@@ -75,7 +75,8 @@ func service(goos string) Service {
 	p := Paths{Dir: d, Env: d + "/solo.env", ServerLog: d + "/server.log"}
 	exe := "/opt/snare 100%/snare"
 	if goos == "windows" {
-		p = At(`C:\Users\Dev O'Neil\.snare\solo`)
+		d := `C:\Users\Dev O'Neil\.snare\solo` // Windows paths, whatever OS runs the test
+		p = Paths{Dir: d, Env: d + `\solo.env`, ServerLog: d + `\server.log`}
 		exe = `C:\Program Files\snare\snare.exe`
 	}
 	return Service{GOOS: goos, Exe: exe, Paths: p, Home: "/home/dev", User: `LAPTOP\dev`, UID: 501}
