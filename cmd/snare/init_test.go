@@ -169,7 +169,7 @@ func TestInitLivenessFailureIsReported(t *testing.T) {
 	if err := os.WriteFile(gw, b, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_, err := verify(context.Background(), initOptions{Admin: c, BeatWait: time.Second}, gw)
+	_, err := verify(context.Background(), initOptions{Admin: c, BeatWait: time.Second}, gatewayCheck{gw, nil})
 	if err == nil || !strings.Contains(err.Error(), "unreachable") {
 		t.Fatalf("want unreachable, got %v", err)
 	}

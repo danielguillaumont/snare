@@ -34,18 +34,41 @@ What `-apply` does:
 - **Liveness:** sends a heartbeat through each gateway's callback URL and checks Snare
   recorded it.
 - **Coverage:** prints which kill-chain layers are armed.
+- **Claude Code hook:** if `~/.claude` exists, init also plants a hook config and adds Snare's
+  hook to `~/.claude/settings.json` ([M18](M18-agent-hooks.md)). It covers the agent's own
+  tools (shell, file reads and writes, web fetch), which never pass through an MCP gateway:
+  - a honey value in a tool call's input is **blocked**, and alerts;
+  - a honey value the agent reads is a **warning**.
 
-Restart the client afterwards.
+Restart the client and any running agent sessions afterwards.
 
 - `-client F` reads one file instead of searching.
 - `-servers a,b` picks the servers yourself.
 - `-profile credentials` plants 4 decoys per server instead of 17.
-- `snare init -undo` puts the original commands back.
+- `-hooks=false` skips the Claude Code hook, and `-claude-settings F` points at another
+  settings file.
+- `snare init -undo` puts the original commands back and removes the hook.
 
 A config with comments is reported and left alone. Remote (URL) servers can't be wrapped;
 use the decoy server below for those.
 
 The rest of this page is the same thing by hand, plus the parts init leaves to you.
+
+### The Claude Code hook by hand
+
+```sh
+snare plant hook -config ~/.snare/claude-code-hook.json   # mints its tokens, writes it 0600
+snare hook install -config ~/.snare/claude-code-hook.json # adds PreToolUse/PostToolUse entries, with a backup
+snare hook install -undo                                  # removes Snare's entries only
+```
+
+- `-block=false` at plant time detects honey calls without blocking them.
+- `-contain exfiltration` freezes the agent after a blocked call, until
+  `snare gateway release -config F`.
+- `snare plant hook -refresh -config F` re-fetches fingerprints after you plant new tripwires.
+
+The hook fails open: a broken config or an unreachable Snare never stops a tool call. The one
+exception is a call that carries a honey value, which is blocked either way.
 
 ## 1. Decoy tools in an MCP client
 
