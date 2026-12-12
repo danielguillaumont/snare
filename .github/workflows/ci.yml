@@ -140,7 +140,6 @@ jobs:
         env:
           SNARE_HUNT: "1"
           SNARE_HUNT_SCANNERS: require
-          SNARE_HUNT_BASELINE: "1"
           SNARE_HUNT_REPORT: ${{ runner.temp }}/hunt-${{ matrix.os }}.json
         run: go test -count=1 -v -run TestOwnStateContentHunts ./cmd/snare
       - uses: actions/upload-artifact@v7

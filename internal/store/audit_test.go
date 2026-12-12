@@ -109,10 +109,13 @@ func TestAuditChainDetectsTampering(t *testing.T) {
 	s, op2 := build(t)
 	h1, _, _ := op2.VerifyAudit(ctx)
 	_, _ = op2.CreateTenant(WithActor(ctx, "operator"), "E")
-	var prev string
-	_ = s.db.QueryRow(`SELECT prev_hash FROM audit_log ORDER BY seq DESC LIMIT 1`).Scan(&prev)
+	var prev, typ string
+	_ = s.db.QueryRow(`SELECT lower(hex(prev_hash)), typeof(hash) FROM audit_log ORDER BY seq DESC LIMIT 1`).Scan(&prev, &typ)
 	if prev != h1 {
 		t.Fatal("new record does not chain onto the previous head")
+	}
+	if typ != "blob" { // docs/M26-own-state.md §3
+		t.Fatalf("audit hash stored as %s", typ)
 	}
 }
 

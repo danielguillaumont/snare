@@ -93,9 +93,12 @@ func TestSoloEndToEnd(t *testing.T) {
 	if strings.Count(string(settings), "hook -config") != 2 {
 		t.Fatalf("settings:\n%s", settings)
 	}
-	e, err := solo.LoadEnv(filepath.Join(state, "server.conf"))
-	if err != nil || e[solo.KeyMode] != "detached" || e[solo.KeyViewerKey] == "" {
+	e, _, err := solo.ReadEnv(solo.At(state))
+	if err != nil || e[solo.KeyMode] != "detached" || e[solo.KeyViewerKey] == "" || e["SNARE_ADMIN_KEY"] == "" {
 		t.Fatalf("server.conf: %v %v", err, e[solo.KeyMode])
+	}
+	if solo.HasSecretsInFile(solo.At(state)) { // docs/M26-own-state.md §3
+		t.Fatal("server.conf holds keys")
 	}
 
 	// A second up changes nothing and plants nothing more.
@@ -119,8 +122,27 @@ func TestSoloEndToEnd(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(state, "solo.env")); !os.IsNotExist(err) {
 		t.Fatalf("solo.env still there: %v", err)
 	}
-	if e2, err := solo.LoadEnv(filepath.Join(state, "server.conf")); err != nil || e2["SNARE_ADMIN_KEY"] != e["SNARE_ADMIN_KEY"] {
+	if e2, _, err := solo.ReadEnv(solo.At(state)); err != nil || e2["SNARE_ADMIN_KEY"] != e["SNARE_ADMIN_KEY"] {
 		t.Fatalf("server.conf after the move: %v", err)
+	}
+
+	// A 0.13 install keeps its keys in server.conf: commands still work, and up moves them into
+	// snare.db while the server keeps running with them (docs/M26-own-state.md §3).
+	if err := e.Write(filepath.Join(state, "server.conf")); err != nil {
+		t.Fatal(err)
+	}
+	if out, code := run(nil, "events"); code != 0 || !strings.HasPrefix(out, "ID") {
+		t.Fatalf("events with a 0.13 server.conf: exit %d\n%s", code, out)
+	}
+	out, code = run(nil, "up", "-no-service")
+	if code != 0 || !strings.Contains(out, "moved Snare's keys from server.conf into snare.db") || !strings.Contains(out, "already running") {
+		t.Fatalf("up moving the keys: exit %d\n%s", code, out)
+	}
+	if solo.HasSecretsInFile(solo.At(state)) {
+		t.Fatal("keys still in server.conf after up")
+	}
+	if e3, _, err := solo.ReadEnv(solo.At(state)); err != nil || e3["SNARE_KEY"] != e["SNARE_KEY"] || e3[solo.KeyViewerKey] != e[solo.KeyViewerKey] {
+		t.Fatalf("keys after the move: %v", err)
 	}
 
 	// 2. Status: armed and verified; admin commands find the solo server with no env set.

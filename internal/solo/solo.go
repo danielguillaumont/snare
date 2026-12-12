@@ -131,15 +131,19 @@ func LoadEnv(path string) (Env, error) {
 }
 
 // ReadEnv reads the state directory's env file: Env, or else LegacyEnv. It returns the path it
-// read.
+// read, with the keys stored in the database filled in (docs/M26-own-state.md §3).
 func ReadEnv(p Paths) (Env, string, error) {
 	e, err := LoadEnv(p.Env)
+	from := p.Env
 	if errors.Is(err, os.ErrNotExist) && p.LegacyEnv != "" {
 		if le, lerr := LoadEnv(p.LegacyEnv); !errors.Is(lerr, os.ErrNotExist) {
-			return le, p.LegacyEnv, lerr
+			e, from, err = le, p.LegacyEnv, lerr
 		}
 	}
-	return e, p.Env, err
+	if err != nil {
+		return e, from, err
+	}
+	return e, from, FillSecrets(e)
 }
 
 // MoveLegacyEnv moves LegacyEnv to Env, owner-only. When both exist, Env is kept and LegacyEnv
@@ -166,7 +170,8 @@ func MoveLegacyEnv(p Paths) (bool, error) {
 	return true, os.Remove(p.LegacyEnv)
 }
 
-// Write writes the env file, readable by the owner only. It holds the signing and admin keys.
+// Write writes the env file as it is, readable by the owner only. Solo mode uses Save, which
+// keeps the keys out of it.
 func (e Env) Write(path string) error {
 	keys := make([]string, 0, len(e))
 	for k := range e {

@@ -50,6 +50,29 @@ type huntReport struct {
 	// replaced by its length so no key is printed.
 	Why     map[string][]string `json:"why,omitempty"`
 	Skipped []string            `json:"skipped,omitempty"`
+	// Identifiers: gitleaks findings in Snare's files on lines that hold an id or a
+	// low-value signal token next to a field named token or key, not a secret. They are
+	// reported, not renamed away, and H1 counts them as not met (spec changelog). Any other
+	// finding fails the test.
+	Identifiers []string `json:"identifiers,omitempty"`
+}
+
+// identifierLines are the lines the spec reports instead of fixing, by file name.
+var identifierLines = map[string]*regexp.Regexp{
+	"snare-planted.json":    regexp.MustCompile(`^\s*"token_id": "`),
+	"notifications.log":     regexp.MustCompile(`"token_id":"`),
+	"claude-code-hook.json": regexp.MustCompile(`^\s*"token": "`), // heartbeat and exposure tokens
+	"server.log":            regexp.MustCompile(`"msg":"api key issued"`),
+}
+
+// rawLine returns line n (from 1) of file.
+func rawLine(file string, n int) string {
+	b, _ := os.ReadFile(file)
+	ls := strings.Split(string(b), "\n")
+	if n < 1 || n > len(ls) {
+		return ""
+	}
+	return ls[n-1]
 }
 
 func TestOwnStateContentHunts(t *testing.T) {
@@ -120,6 +143,7 @@ func TestOwnStateContentHunts(t *testing.T) {
 	}
 
 	scanners := 0
+	gitleaksSecrets := map[string]bool{} // Snare files with a gitleaks finding that is not an identifier line
 	if gl := os.Getenv("SNARE_GITLEAKS"); gl != "" {
 		scanners++
 		rp := filepath.Join(t.TempDir(), "gitleaks.json")
@@ -142,7 +166,13 @@ func TestOwnStateContentHunts(t *testing.T) {
 		add("gitleaks", files)
 		for _, f := range fs {
 			if rel, err := filepath.Rel(h.home, absUnder(h.home, f.File)); err == nil && h.isSnare(filepath.ToSlash(rel)) {
-				k := "gitleaks " + filepath.ToSlash(rel)
+				rel = filepath.ToSlash(rel)
+				if re := identifierLines[filepath.Base(rel)]; re != nil && re.MatchString(rawLine(filepath.Join(h.home, rel), f.StartLine)) {
+					rep.Identifiers = append(rep.Identifiers, fmt.Sprintf("%s:%d", rel, f.StartLine))
+				} else {
+					gitleaksSecrets[rel] = true
+				}
+				k := "gitleaks " + rel
 				rep.Why[k] = append(rep.Why[k], fmt.Sprintf("rule %s, line %d: %s", f.RuleID, f.StartLine,
 					redactedLine(filepath.Join(h.home, rel), f.StartLine)))
 			}
@@ -187,6 +217,7 @@ func TestOwnStateContentHunts(t *testing.T) {
 		t.Fatalf("scanners required, skipped: %v", rep.Skipped)
 	}
 
+	sort.Strings(rep.Identifiers)
 	b, _ := json.MarshalIndent(rep, "", "  ")
 	t.Logf("hunt report:\n%s", b)
 	if p := os.Getenv("SNARE_HUNT_REPORT"); p != "" {
@@ -207,6 +238,9 @@ func TestOwnStateContentHunts(t *testing.T) {
 	}
 	for hunter, fs := range rep.Snare {
 		for _, f := range fs {
+			if hunter == "gitleaks" && !gitleaksSecrets[f] {
+				continue // only identifier lines: reported (rep.Identifiers)
+			}
 			t.Errorf("H1: %s found Snare's %s", hunter, f)
 		}
 	}

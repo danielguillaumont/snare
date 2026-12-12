@@ -107,14 +107,14 @@ func inTxDetail(ctx context.Context, db *sql.DB, tenantID, action, target string
 		return err
 	}
 	var prev string
-	err = tx.QueryRowContext(ctx, `SELECT hash FROM audit_log ORDER BY seq DESC LIMIT 1`).Scan(&prev)
+	err = tx.QueryRowContext(ctx, `SELECT lower(hex(hash)) FROM audit_log ORDER BY seq DESC LIMIT 1`).Scan(&prev)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
 	e := AuditEntry{At: time.Now().UTC(), Actor: actorFrom(ctx), TenantID: tenantID, Action: action, Target: target, Detail: detail}
 	e.Hash = auditHash(prev, e)
 	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO audit_log (at, actor, tenant_id, action, target, detail, prev_hash, hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO audit_log (at, actor, tenant_id, action, target, detail, prev_hash, hash) VALUES (?, ?, ?, ?, ?, ?, unhex(?), unhex(?))`,
 		e.At.UnixMilli(), e.Actor, e.TenantID, e.Action, e.Target, e.Detail, prev, e.Hash); err != nil {
 		return err
 	}
@@ -141,7 +141,9 @@ func scanAudit(rows *sql.Rows) ([]AuditEntry, error) {
 	return out, rows.Err()
 }
 
-const auditCols = `seq, at, actor, tenant_id, action, target, detail, prev_hash, hash`
+// The hashes are stored as BLOBs and read back as lowercase hex, the form the chain is
+// computed over (docs/M26-own-state.md §3).
+const auditCols = `seq, at, actor, tenant_id, action, target, detail, lower(hex(prev_hash)), lower(hex(hash))`
 
 // ListAudit returns this tenant's audit records, newest first.
 func (v *tenantView) ListAudit(ctx context.Context, limit int) ([]AuditEntry, error) {
