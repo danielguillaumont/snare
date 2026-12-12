@@ -1,0 +1,1 @@
+Add a unit test for parseEnv in src/config.js covering comments, blank lines and values that contain '='. Run the tests.
