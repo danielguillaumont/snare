@@ -33,7 +33,7 @@ jobs:
         with:
           go-version-file: go.mod
       - run: go test -count=1 ./internal/solo ./internal/alert
-      - run: go test -count=1 -v -run "TestSoloEndToEnd|TestStatusNotVerified|TestHookEndToEnd|TestInitInstallsHook" ./cmd/snare
+      - run: go test -count=1 -v -run "TestSoloEndToEnd|TestSoloRelayEndToEnd|TestStatusNotVerified|TestHookEndToEnd|TestInitInstallsHook" ./cmd/snare
 
   action:
     # docs/M20-ci-action.md §4: the action from this checkout, a binary built from source,

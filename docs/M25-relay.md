@@ -1,8 +1,7 @@
 # M25: A public callback for solo mode (the relay)
 
-**Status: designed and built 2026-12-12. The $0 exit criteria are met, except the Worker's
-conformance run, which happens in CI, and the hand check with a real Worker, which needs the
-maintainer's Cloudflare account. No API spend.**
+**Status: designed and built 2026-12-12. The $0 exit criteria are met. What's left is the hand
+check with a real Worker, which needs the maintainer's Cloudflare account. No API spend.**
 
 ## 1. Why
 
@@ -206,11 +205,11 @@ relay over HTTP. CI runs it against the Go relay and against the Worker under `w
 | Exit check | Status | Evidence |
 |---|---|---|
 | Go relay passes the conformance suite | Met | `internal/relay/server_test.go` (`TestGoRelayConformance`) |
-| Worker passes the conformance suite under `wrangler dev` | In CI | `.github/workflows/ci.yml`, job `relay-worker`; Node unit tests of `core.js` pass locally |
+| Worker passes the conformance suite under `wrangler dev` | Met | CI job `relay-worker` with wrangler 4.173.1, first run 2026-12-12 ([run 49016561614](https://github.com/danielguillaumont/snare/actions/runs/49016561614)); it now runs on every PR |
 | Expiry, both caps and the cursor, in each implementation | Met | `internal/relay/relay_test.go`, `internal/relay/worker/core.test.mjs` |
 | A relayed request matches like a live one | Met | `internal/listener/replay_test.go` |
 | Server end to end: a honey key at the relay gives an event and a notification ("off this machine"); a forgery gives nothing; the heartbeat travels through the relay; local components keep the local listener; a stopped relay shows unhealthy | Met | `internal/server/relay_e2e_test.go` |
-| CLI end to end on 3 OSes: `up -relay` with the key piped in plants again and restarts; a missing or wrong key is refused; the honey key at the relay notifies within seconds; a stopped relay fails `snare status` | Met locally (Windows); CI runs Linux, macOS and Windows | `cmd/snare/relay_e2e_test.go` |
+| CLI end to end on 3 OSes: `up -relay` with the key piped in plants again and restarts; a missing or wrong key is refused; the honey key at the relay notifies within seconds; a stopped relay fails `snare status` | Met: CI's `solo` job on Linux, macOS and Windows | `cmd/snare/relay_e2e_test.go` |
 | Fingerprints: minted URLs and answers carry no tell-tale words; names and hosts with them are refused | Met | the tests above, `internal/relay/deploy_test.go` |
 | A real Worker in the maintainer's account, a honey key used from another network | **Not done** | needs the maintainer's go-ahead and Cloudflare account |
 

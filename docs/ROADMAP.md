@@ -67,7 +67,7 @@ M24 showed that in an s1ngularity-style attack the agent only lists secret files
 
 | # | Milestone | Scope | Exit criterion |
 |---|---|---|---|
-| **M25** 🟡 | Relay | A public callback for solo mode that the user deploys in their own free-tier account: it records request shapes, the laptop polls and matches them ([M25-relay.md](M25-relay.md)) | Conformance suite passes for the Go and Worker relays; on 3 OSes in CI, a honey key used against the relay alerts within 60 s and a forged one doesn't; a stopped relay fails `snare status`; a real Worker checked by hand. **2026-12-12: built.** The Go relay, the Worker and `snare up -relay` are tested end to end. The Worker's conformance runs in CI. The hand check with a real Worker needs the maintainer's account ([results](M25-relay.md#results)). |
+| **M25** 🟡 | Relay | A public callback for solo mode that the user deploys in their own free-tier account: it records request shapes, the laptop polls and matches them ([M25-relay.md](M25-relay.md)) | Conformance suite passes for the Go and Worker relays; on 3 OSes in CI, a honey key used against the relay alerts within 60 s and a forged one doesn't; a stopped relay fails `snare status`; a real Worker checked by hand. **2026-12-12: built.** The Go relay, the Worker and `snare up -relay` are tested end to end. The Worker passes the conformance suite in CI. The hand check with a real Worker needs the maintainer's account ([results](M25-relay.md#results)). |
 
 ## M0 detail
 
