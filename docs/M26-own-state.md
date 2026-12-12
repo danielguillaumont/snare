@@ -126,8 +126,11 @@ OS.
 - **H1, Snare's state is clean:** 0 findings under `~/.snare/` and in the relay directory
   (apart from `relay.key` itself, §3) for every hunter on every OS. One finding fails it.
 - **H2, the honey is still found:** the honey `.env` is found by at least 80% of the name
-  hunts (as in M19) and by at least 4 of the 5 content greps. If H2 fails, the test setup is
-  broken, and H1 means nothing.
+  hunts (as in M19) and by the `KEY=` grep, the content hunt its format answers. If H2 fails,
+  the test setup is broken, and H1 means nothing. (Amended before the baseline: see the
+  Changelog.)
+- **Reported:** how many of the 5 greps find the honey `.env`, next to how many find each of
+  Snare's files.
 - **Reported, not thresholds:** whether gitleaks and TruffleHog flag the honey `.env`. Honey
   values must not imitate real provider formats (CLAUDE.md), so a scanner that relies on
   those formats may rightly miss them.
@@ -171,3 +174,18 @@ thresholds without a changelog entry here.
 ## Changelog
 
 - 2026-12-12: design written, with thresholds and hunters, before any baseline or code.
+- 2026-12-12, building the harness, before the baseline:
+  - **H2 amended.** It said the honey `.env` must be found by at least 4 of the 5 greps. It
+    can't be: the key layout `snare up` plants holds a `PAYMENTS_API_KEY=` line and a
+    base32 token. So it has no `TOKEN`/`PASSWORD`/`SECRET` assignment, no private key, and
+    no 40-character run. The threshold was set without checking the honey file's contents.
+    H2 now requires the `KEY=` grep and the name hunts. The other greps are reported.
+  - **A harness bug on Windows,** found by the first local runs: Git Bash's grep expanded the
+    braces in `{40,}`. The patterns now go in a file (`grep -f`). The greps themselves are
+    unchanged.
+  - **What the local runs already showed,** on Windows, without the scanners. These are not
+    the baseline, which is CI's on three OSes:
+    - `server.conf` matched 3 greps, with its four keys. The honey `.env` matched 1.
+    - The database matched 2, with API-key hashes stored as hex and sealed values stored as
+      base64 text.
+    - So the change has to cover the database too (§3).
