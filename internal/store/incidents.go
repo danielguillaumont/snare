@@ -55,7 +55,7 @@ func Classify(kind, via string) (layer, stage string) {
 		return LayerContext, StageSteered
 	case "decoy_tool":
 		return LayerTool, StageRecon
-	case KindIntegrity: // a tool definition changed: an injection path (docs/M17-tool-integrity.md)
+	case KindIntegrity, KindPinLog: // a changed or unpublished tool definition: an injection path (M17, M22)
 		return LayerIngest, StageSteered
 	}
 	return LayerData, StageCollection

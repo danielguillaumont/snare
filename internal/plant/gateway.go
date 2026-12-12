@@ -1,6 +1,7 @@
 package plant
 
 import (
+	"cmp"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
@@ -13,6 +14,7 @@ import (
 	"github.com/danielguillaumont/snare/internal/admin"
 	"github.com/danielguillaumont/snare/internal/decoys"
 	"github.com/danielguillaumont/snare/internal/gateway"
+	"github.com/danielguillaumont/snare/internal/pinlog"
 	"github.com/danielguillaumont/snare/internal/store"
 )
 
@@ -49,6 +51,11 @@ type GatewayOptions struct {
 	NoIntegrity bool
 	// NoReadLog turns off the local read log (docs/M21-trace.md §2.1).
 	NoReadLog bool
+	// NoPinLog leaves out the public pin log check (docs/M22-pin-log.md §2.4). It is only
+	// planted with integrity on and a published key (pinlog.PublicKey, or PinLogKey).
+	NoPinLog bool
+	// PinLogKey and PinLogURL override the published key and URL (tests, mirrors).
+	PinLogKey, PinLogURL string
 }
 
 // provenance is a planted config's provenance section: names as asked, and a read log
@@ -120,6 +127,15 @@ func Gateway(c GatewayClient, o GatewayOptions) ([]Entry, string, error) {
 		return nil, "", err
 	}
 	entries = append(entries, added...)
+	if key := cmp.Or(o.PinLogKey, pinlog.PublicKey); key != "" && !o.NoPinLog && cfg.Integrity != nil {
+		label := "gateway pin log: " + filepath.Base(absOr(o.ConfigPath))
+		r, err := mt.Mint(store.KindPinLog, label, "planted by snare plant gateway; touched when a known server presents a tool definition the public pin log has never seen: a warning, never an alert on its own")
+		if err != nil {
+			return nil, "", err
+		}
+		cfg.Integrity.PinLog = &gateway.PinLog{URL: cmp.Or(o.PinLogURL, pinlog.DefaultURL), PublicKey: key, Token: r.Token}
+		entries = append(entries, Entry{Type: "gateway", Path: o.ConfigPath, Label: label, Kind: store.KindPinLog, TokenID: r.ID, PlantedAt: time.Now().UTC()})
+	}
 	if !o.DryRun {
 		if _, err := fetch(c, &cfg); err != nil {
 			return nil, "", err

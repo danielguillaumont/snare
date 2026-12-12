@@ -36,6 +36,7 @@ var Kinds = map[string]bool{
 	store.KindHeartbeat: true, // touches are heartbeats, never alerts (docs/M11-heartbeat.md)
 	store.KindExposure:  true, // touches are warnings, never alerts (docs/M16-early-warning.md)
 	store.KindIntegrity: true, // touches are warnings, never alerts (docs/M17-tool-integrity.md)
+	store.KindPinLog:    true, // touches are warnings, never alerts (docs/M22-pin-log.md)
 }
 
 // TenantHeader lets the operator key act on one tenant's data.

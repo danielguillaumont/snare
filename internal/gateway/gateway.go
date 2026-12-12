@@ -83,6 +83,9 @@ func LoadConfig(path string) (Config, error) {
 	if c.Contain != nil && c.Contain.StateFile == "" {
 		c.Contain.StateFile = path + ".frozen"
 	}
+	if c.Integrity != nil && c.Integrity.PinLog != nil && c.Integrity.PinLog.Cache == "" {
+		c.Integrity.PinLog.Cache = path + ".pinlog"
+	}
 	if c.Integrity != nil && c.Integrity.PinFile == "" {
 		c.Integrity.PinFile = path + ".pins"
 	}
@@ -137,6 +140,9 @@ type Gateway struct {
 	HTTP    *http.Client
 	Log     *slog.Logger
 	Session string // random per process when empty
+	// PinLog, when set with integrity.pin_log, checks first sight against the public pin
+	// log (docs/M22-pin-log.md).
+	PinLog PinChecker
 
 	matcher *token.Matcher
 
@@ -162,7 +168,10 @@ type Gateway struct {
 	calls     map[string]callInfo // forwarded real tool calls awaiting a result (M9)
 	ledger    []input             // the last results, oldest first (M9)
 	readLog   *readLogWriter      // M21; nil when off
-	now       func() time.Time    // tests
+	// serverName is the real server's serverInfo.name, from its initialize result (M22).
+	serverName string
+	unlisted   map[string]bool  // tools already warned about as unlisted this session (M22)
+	now        func() time.Time // tests
 
 	outMu sync.Mutex // serializes writes to the client
 	wg    sync.WaitGroup
@@ -181,7 +190,7 @@ func (g *Gateway) init() {
 		g.Session = "s" + hex.EncodeToString(b)
 	}
 	g.pending, g.real, g.calls = map[string]bool{}, map[string]bool{}, map[string]callInfo{}
-	g.exposed, g.drifted = map[string]bool{}, map[string]bool{}
+	g.exposed, g.drifted, g.unlisted = map[string]bool{}, map[string]bool{}, map[string]bool{}
 	if len(g.Cfg.Fingerprints) > 0 {
 		set := token.FingerprintSet{}
 		for _, fp := range g.Cfg.Fingerprints {
@@ -354,6 +363,16 @@ func (g *Gateway) fromServer(line []byte) []byte {
 	key := idKey(m.ID)
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	if g.serverName == "" && bytes.Contains(m.Result, []byte(`"serverInfo"`)) {
+		var r struct {
+			ServerInfo struct {
+				Name string `json:"name"`
+			} `json:"serverInfo"`
+		}
+		if json.Unmarshal(m.Result, &r) == nil {
+			g.serverName = r.ServerInfo.Name
+		}
+	}
 	if ci, ok := g.calls[key]; ok { // a real tool's result: into the ledger, line unchanged
 		delete(g.calls, key)
 		if len(m.Result) > 0 {

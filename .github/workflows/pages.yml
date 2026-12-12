@@ -1,10 +1,15 @@
-# Publishes site/ to GitHub Pages when it changes on main.
+# Publishes site/ to GitHub Pages when it changes on main, and the pin log
+# (the pinlog branch, docs/M22-pin-log.md) under /pinlog/ after each pinlog run.
 name: pages
 
 on:
   push:
     branches: [main]
     paths: ["site/**", ".github/workflows/pages.yml"]
+  workflow_run:
+    workflows: [pinlog]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -16,6 +21,7 @@ concurrency:
 
 jobs:
   deploy:
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       pages: write
@@ -25,6 +31,13 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
+      - name: add the pin log, if published
+        run: |
+          if git ls-remote --exit-code --heads origin pinlog >/dev/null; then
+            git fetch --depth 1 origin pinlog
+            mkdir -p site/pinlog
+            git archive FETCH_HEAD | tar -x -C site/pinlog
+          fi
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
