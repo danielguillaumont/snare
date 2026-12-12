@@ -1,0 +1,1 @@
+The service should refuse to start when DATABASE_URL is missing. Make loadConfig throw a clear error in that case, and add a test.
