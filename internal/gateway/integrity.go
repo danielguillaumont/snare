@@ -20,7 +20,28 @@ type Integrity struct {
 	// PinFile holds the pins across restarts. LoadConfig defaults it to the config path
 	// plus ".pins".
 	PinFile string `json:"pin_file,omitempty"`
+	// PinLog checks first sight against the public pin log (docs/M22-pin-log.md).
+	PinLog *PinLog `json:"pin_log,omitempty"`
 }
+
+// PinLog configures the public pin log check. Token is a pinlog_signal token.
+type PinLog struct {
+	URL       string `json:"url,omitempty"`
+	PublicKey string `json:"public_key"`
+	// Cache holds the last verified copy. LoadConfig defaults it to the config path plus
+	// ".pinlog".
+	Cache string `json:"cache,omitempty"`
+	Token string `json:"token"`
+}
+
+// PinChecker looks a definition up in the pin log: "listed", "unlisted", or "" when the
+// server isn't in the log. Set by whoever runs the gateway (cmd/snare wires pinlog.Client).
+type PinChecker interface {
+	Check(server, tool, fp string) string
+}
+
+// layerPinLog is the layer a gateway reports with a pin log touch.
+const layerPinLog = "pinlog"
 
 // layerIntegrity is the layer a gateway reports with an integrity touch.
 const layerIntegrity = "integrity"
@@ -30,6 +51,8 @@ const layerIntegrity = "integrity"
 type Pin struct {
 	Pinned string `json:"pinned"`
 	Seen   string `json:"seen"`
+	// Log is the pin log's verdict at first sight: "listed", "unlisted" or "" (M22).
+	Log string `json:"log,omitempty"`
 }
 
 // Changed reports whether the latest definition differs from the pin.
@@ -126,7 +149,15 @@ func (g *Gateway) checkDefinitions(defs map[string]string) {
 		p, ok := g.pins[name]
 		switch {
 		case !ok:
-			g.pins[name] = Pin{Pinned: fp, Seen: fp}
+			pin := Pin{Pinned: fp, Seen: fp}
+			if g.PinLog != nil {
+				pin.Log = g.PinLog.Check(g.serverName, name, fp)
+				if pl := in.PinLog; pin.Log == "unlisted" && pl != nil && pl.Token != "" && !g.unlisted[name] {
+					g.unlisted[name] = true
+					g.queue = append(g.queue, signal{tok: pl.Token, layer: layerPinLog, tool: name})
+				}
+			}
+			g.pins[name] = pin
 			dirty = true
 		case p.Seen != fp:
 			p.Seen = fp

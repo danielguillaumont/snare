@@ -174,7 +174,14 @@ func New(tok store.Token, ev store.Event) Alert {
 	}
 	if ev.Warning { // docs/M16-early-warning.md §2, docs/M17-tool-integrity.md §2
 		a.SeverityID, a.Severity = 2, "Low"
-		if tok.Kind == store.KindIntegrity {
+		if tok.Kind == store.KindPinLog {
+			a.Message = "Snare warning: a tool definition the public pin log has never seen"
+			a.FindingInfo.Title = "Unpublished tool definition: " + tok.Label
+			a.FindingInfo.Desc = "A gateway saw a tool whose description or input schema differs from every " +
+				"version of that server in Snare's public pin log. That fits a tampered package, a local patch, " +
+				"an intercepted connection, or a release newer than the log's last daily run. A lead, not an " +
+				"alert; a tripwire touch in the same session becomes Critical."
+		} else if tok.Kind == store.KindIntegrity {
 			a.Message = "Snare warning: a real tool's definition changed"
 			a.FindingInfo.Title = "Tool definition changed: " + tok.Label
 			a.FindingInfo.Desc = "A gateway saw a real tool's description or input schema differ from the " +

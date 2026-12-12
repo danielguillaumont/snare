@@ -22,9 +22,15 @@ const KindExposure = "exposure_signal"
 // under the same name (docs/M17-tool-integrity.md). Its touches are warnings too.
 const KindIntegrity = "integrity_signal"
 
+// KindPinLog is the token kind a gateway touches when a known server presents a tool
+// definition the public pin log has never seen for it (docs/M22-pin-log.md). A warning.
+const KindPinLog = "pinlog_signal"
+
 // IsWarningKind reports whether touches of a token kind are warnings: recorded and
 // correlated, never alerted on their own.
-func IsWarningKind(kind string) bool { return kind == KindExposure || kind == KindIntegrity }
+func IsWarningKind(kind string) bool {
+	return kind == KindExposure || kind == KindIntegrity || kind == KindPinLog
+}
 
 // Heartbeat channels.
 const (

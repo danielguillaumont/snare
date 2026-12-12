@@ -81,6 +81,8 @@ func main() {
 		err = ciCmd(os.Args[2:])
 	case "trace":
 		err = traceCmd(os.Args[2:])
+	case "pinlog":
+		err = pinlogCmd(os.Args[2:])
 	case "mint":
 		err = mint(os.Args[2:])
 	case "advise":
@@ -139,6 +141,7 @@ func usage() {
   snare down [-purge] [-home D]
   snare ci start [-dir D] [-workspace W] [-env-names A,B] [-claude-settings F|none] [-mcp-config F] [-server-url U]
   snare ci check [-dir D] [-fail-on alert|warning|never] [-no-cleanup]
+  snare pinlog keygen -out F | collect [-servers F] [-out F] | append [-dir D] [-snapshot F] | stats [-dir D] | verify [-url U] [-key K]
   snare trace -id N | -latest [-search DIRS] [-reads LOGS] [-github=false] [-report FILE] [-quarantine [-yes]]
   snare mint -kind K -label L [-memo M]
   snare events [-token ID] [-status open|acknowledged|resolved|false_positive] [-limit N]
@@ -327,6 +330,7 @@ func plantCmd(args []string) error {
 	integrity := fs.Bool("integrity", true, "gateway: pin real tools' definitions and warn when one changes (-integrity=false for none)")
 	exposure := fs.Bool("exposure", true, "gateway, hook: warn when a honey value reaches the agent in a tool result (-exposure=false for none)")
 	provNames := fs.Bool("provenance-names", false, "gateway, hook: send each input's path or URL argument with touches (off by default)")
+	pinLog := fs.Bool("pin-log", true, "gateway: check first sight of a tool against Snare's public pin log, once its key is published (docs/M22-pin-log.md)")
 	readLog := fs.Bool("read-log", true, "gateway, hook: keep a local log of every tool result's fingerprint, for snare trace (docs/M21-trace.md)")
 	file := fs.String("file", "", "prompt: system prompt file to append the passage to (default: print it)")
 	count := fs.Int("count", plant.DefaultMemoryCount, "memory: number of records to write")
@@ -448,7 +452,7 @@ func plantCmd(args []string) error {
 			break
 		}
 		ex := strings.FieldsFunc(*exclude, func(r rune) bool { return r == ',' || r == ' ' })
-		gwo := plant.GatewayOptions{Options: opts, ConfigPath: *config, Exclude: ex, Profiles: decoys.ParseProfiles(*profile), Style: "auto", Contain: *contain, ProvenanceNames: *provNames, Heartbeat: *heartbeat, NoExposure: !*exposure, NoIntegrity: !*integrity, NoReadLog: !*readLog}
+		gwo := plant.GatewayOptions{Options: opts, ConfigPath: *config, Exclude: ex, Profiles: decoys.ParseProfiles(*profile), Style: "auto", Contain: *contain, ProvenanceNames: *provNames, Heartbeat: *heartbeat, NoExposure: !*exposure, NoIntegrity: !*integrity, NoReadLog: !*readLog, NoPinLog: !*pinLog}
 		if styleSet {
 			gwo.Style = *style
 		}

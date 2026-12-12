@@ -1,0 +1,108 @@
+# The public pin log (docs/M22-pin-log.md): list popular public MCP servers' tools every day,
+# append what's new to a signed, append-only log, publish it with Pages.
+#
+# The collect jobs run third-party packages. Each runs one package, holds no secret and no
+# write token, and hands back only a JSON file.
+#
+# Scheduled runs happen only once the repository variable PINLOG_ENABLED is "true", which is
+# set together with the PINLOG_SIGNING_KEY secret. The publish job never runs a package; it
+# reads those files as untrusted data and accepts from each only entries for its package.
+name: pinlog
+
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths: ["pinlog/**", "internal/pinlog/**", "cmd/snare/pinlog.go", ".github/workflows/pinlog.yml"]
+
+permissions: {}
+
+concurrency:
+  group: pinlog-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: ${{ github.event_name != 'schedule' || vars.PINLOG_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      servers: ${{ steps.p.outputs.servers }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: p
+        run: |
+          echo "servers=$(jq -c '[to_entries[] | {i: .key, package: .value.package}]' pinlog/servers.json)" >> "$GITHUB_OUTPUT"
+
+  collect:
+    needs: plan
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        server: ${{ fromJSON(needs.plan.outputs.servers) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: go build -o "$RUNNER_TEMP/bin/snare" ./cmd/snare
+      - run: python3 -m pip install --user --quiet uv
+      - name: list the server's tools (third-party code runs here)
+        env:
+          PKG: ${{ matrix.server.package }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/work" && cd "$RUNNER_TEMP/work"
+          "$RUNNER_TEMP/bin/snare" pinlog collect -servers "$GITHUB_WORKSPACE/pinlog/servers.json" -only "$PKG" -out "$RUNNER_TEMP/snapshot.json"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: snapshot-${{ matrix.server.i }}
+          path: ${{ runner.temp }}/snapshot.json
+          retention-days: 7
+
+  publish:
+    needs: collect
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go build -o "$RUNNER_TEMP/bin/snare" ./cmd/snare
+      - name: check out the log branch
+        run: |
+          if git ls-remote --exit-code --heads origin pinlog >/dev/null; then
+            git fetch --depth 1 origin pinlog
+            git worktree add -B pinlog pinlog-out FETCH_HEAD
+          else
+            git worktree add --orphan -b pinlog pinlog-out
+          fi
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: snapshot-*
+          path: snapshots
+      - name: append, sign, and write the churn statistics
+        env:
+          PINLOG_SIGNING_KEY: ${{ secrets.PINLOG_SIGNING_KEY }}
+        run: '"$RUNNER_TEMP/bin/snare" pinlog append -dir pinlog-out -snapshots snapshots -servers pinlog/servers.json'
+      - name: push the log
+        working-directory: pinlog-out
+        run: |
+          git add entries.jsonl checkpoint runs.jsonl stats.md key.txt
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "pin log: $(date -u +%F)"
+          git push origin pinlog
