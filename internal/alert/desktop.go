@@ -39,10 +39,49 @@ func (s DesktopSink) Send(ctx context.Context, a Alert) error {
 	}
 	title, body := NotificationText(a)
 	if s.LogPath != "" {
-		if err := s.log(a, title, body); err != nil {
+		if err := s.log(map[string]any{
+			"time": time.UnixMilli(a.Time).UTC().Format(time.RFC3339), "severity": a.Severity, "title": title, "body": body,
+			"finding_uid": a.FindingInfo.UID, "incident_id": a.Unmapped.IncidentID, "token_id": a.Unmapped.TokenID,
+		}); err != nil {
 			return fmt.Errorf("notification log: %w", err)
 		}
 	}
+	return s.show(ctx, title, body)
+}
+
+// Notice is a notification about Snare itself rather than a touch: it doesn't go through the
+// outbox, so it isn't retried.
+type Notice struct {
+	Kind, Title, Body, TokenID string
+}
+
+// MuteNotice is sent when a tripwire is muted. Malware holding Snare's admin key could mute
+// tripwires before using what it stole, so muting is never silent (docs/M19-solo-mode.md).
+func MuteNotice(label, tokenID string) Notice {
+	if label == "" {
+		label = tokenID
+	}
+	return Notice{
+		Kind:  "tripwire_muted",
+		Title: truncate("Snare: a tripwire was muted — "+label, 120),
+		Body: truncate("Touches on it are recorded but no longer alert. If you didn't mute it, something "+
+			"holding Snare's admin key did. Unmute: snare tokens -enable "+tokenID, 300),
+		TokenID: tokenID,
+	}
+}
+
+// Notice logs n, then shows it like an alert.
+func (s DesktopSink) Notice(ctx context.Context, n Notice) error {
+	if s.LogPath != "" {
+		if err := s.log(map[string]any{"time": time.Now().UTC().Format(time.RFC3339), "kind": n.Kind,
+			"title": n.Title, "body": n.Body, "token_id": n.TokenID}); err != nil {
+			return fmt.Errorf("notification log: %w", err)
+		}
+	}
+	return s.show(ctx, n.Title, n.Body)
+}
+
+func (s DesktopSink) show(ctx context.Context, title, body string) error {
 	if s.LogOnly {
 		return nil
 	}
@@ -70,7 +109,7 @@ func (s DesktopSink) Send(ctx context.Context, a Alert) error {
 	return run(cmd)
 }
 
-func (s DesktopSink) log(a Alert, title, body string) error {
+func (s DesktopSink) log(rec map[string]any) error {
 	desktopLogMu.Lock()
 	defer desktopLogMu.Unlock()
 	f, err := os.OpenFile(s.LogPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
@@ -78,10 +117,7 @@ func (s DesktopSink) log(a Alert, title, body string) error {
 		return err
 	}
 	defer f.Close()
-	line, _ := json.Marshal(map[string]any{
-		"time": time.UnixMilli(a.Time).UTC().Format(time.RFC3339), "severity": a.Severity, "title": title, "body": body,
-		"finding_uid": a.FindingInfo.UID, "incident_id": a.Unmapped.IncidentID, "token_id": a.Unmapped.TokenID,
-	})
+	line, _ := json.Marshal(rec)
 	_, err = f.Write(append(line, '\n'))
 	return err
 }

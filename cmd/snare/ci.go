@@ -29,7 +29,7 @@ import (
 type ciRun struct {
 	Start      time.Time `json:"start"`
 	Team       bool      `json:"team"`        // a team server (-server-url), not a local one
-	AdminURL   string    `json:"admin_url"`   // team mode; local mode reads solo.env
+	AdminURL   string    `json:"admin_url"`   // team mode; local mode reads server.conf
 	Tokens     []string  `json:"tokens"`      // every token minted for this run
 	HoneyFiles []string  `json:"honey_files"` // to remove at check
 	Settings   string    `json:"settings,omitempty"`
@@ -144,7 +144,7 @@ func runCIStart(ctx context.Context, o ciOptions, out io.Writer) error {
 			}
 		}
 		// A runner has no desktop: alerts go to the log and the job summary. The server
-		// inherits this, and a non-empty variable wins over solo.env (M19).
+		// inherits this, and a non-empty variable wins over server.conf (M19).
 		if os.Getenv("SNARE_NOTIFY") == "" {
 			os.Setenv("SNARE_NOTIFY", "log")
 		}
@@ -328,9 +328,9 @@ func runCICheck(ctx context.Context, o ciOptions, out io.Writer) int {
 	}
 	op := &admin.Client{BaseURL: run.AdminURL, Key: o.AdminKey}
 	if !run.Team {
-		e, err := solo.LoadEnv(p.Env)
+		e, _, err := solo.ReadEnv(p)
 		if err != nil {
-			return fail("solo.env: %v", err)
+			return fail("server.conf: %v", err)
 		}
 		op = &admin.Client{BaseURL: e.AdminURL(), Key: e["SNARE_ADMIN_KEY"]}
 	}

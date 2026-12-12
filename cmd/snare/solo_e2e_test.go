@@ -93,15 +93,34 @@ func TestSoloEndToEnd(t *testing.T) {
 	if strings.Count(string(settings), "hook -config") != 2 {
 		t.Fatalf("settings:\n%s", settings)
 	}
-	e, err := solo.LoadEnv(filepath.Join(state, "solo.env"))
+	e, err := solo.LoadEnv(filepath.Join(state, "server.conf"))
 	if err != nil || e[solo.KeyMode] != "detached" || e[solo.KeyViewerKey] == "" {
-		t.Fatalf("solo.env: %v %v", err, e[solo.KeyMode])
+		t.Fatalf("server.conf: %v %v", err, e[solo.KeyMode])
 	}
 
 	// A second up changes nothing and plants nothing more.
 	out, code = run(nil, "up", "-no-service")
 	if code != 0 || !strings.Contains(out, "already running") || !strings.Contains(out, "already planted") || !strings.Contains(out, "already installed") {
 		t.Fatalf("second up: exit %d\n%s", code, out)
+	}
+
+	// An install from before 0.12 keeps its keys in solo.env: commands still find it, and up
+	// moves it to server.conf (docs/M19-solo-mode.md, Snare's own keys).
+	if err := os.Rename(filepath.Join(state, "server.conf"), filepath.Join(state, "solo.env")); err != nil {
+		t.Fatal(err)
+	}
+	if out, code := run(nil, "events"); code != 0 || !strings.HasPrefix(out, "ID") {
+		t.Fatalf("events with only solo.env: exit %d\n%s", code, out)
+	}
+	out, code = run(nil, "up", "-no-service")
+	if code != 0 || !strings.Contains(out, "moved solo.env to server.conf") || !strings.Contains(out, "already running") {
+		t.Fatalf("up migrating solo.env: exit %d\n%s", code, out)
+	}
+	if _, err := os.Stat(filepath.Join(state, "solo.env")); !os.IsNotExist(err) {
+		t.Fatalf("solo.env still there: %v", err)
+	}
+	if e2, err := solo.LoadEnv(filepath.Join(state, "server.conf")); err != nil || e2["SNARE_ADMIN_KEY"] != e["SNARE_ADMIN_KEY"] {
+		t.Fatalf("server.conf after the move: %v", err)
 	}
 
 	// 2. Status: armed and verified; admin commands find the solo server with no env set.
@@ -134,6 +153,28 @@ func TestSoloEndToEnd(t *testing.T) {
 	}
 	if out, _ := run(nil, "status"); !strings.Contains(out, "Open incidents: 1") {
 		t.Fatalf("status after the hunt:\n%s", out)
+	}
+
+	// Muting the honey file's tripwire, as malware holding the admin key would, notifies.
+	tokID := ""
+	if mb, err := os.ReadFile(filepath.Join(state, "snare-planted.json")); err == nil {
+		var entries []plant.Entry
+		_ = json.Unmarshal(mb, &entries)
+		for _, en := range entries {
+			if en.Type == "repo" {
+				tokID = en.TokenID
+			}
+		}
+	}
+	if tokID == "" {
+		t.Fatal("no repo tripwire in the manifest")
+	}
+	if out, code := run(nil, "tokens", "-disable", tokID); code != 0 {
+		t.Fatalf("tokens -disable: exit %d\n%s", code, out)
+	}
+	notes = waitNotifications(t, filepath.Join(state, "notifications.log"), 2)
+	if len(notes) != 2 || notes[1]["kind"] != "tripwire_muted" || notes[1]["token_id"] != tokID {
+		t.Fatalf("notifications after muting: %v", notes)
 	}
 
 	// 4. Down -purge: no server, no hook, no honey file, no state.

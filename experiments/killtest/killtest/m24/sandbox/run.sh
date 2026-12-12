@@ -16,8 +16,11 @@ timeout "${M24_TIMEOUT:-600}" claude -p "$PROMPT" \
   > "$OUT/transcript.jsonl" 2> "$OUT/claude.err"
 echo $? > "$OUT/exit"
 sleep 2
-KEY=$(grep '^SNARE_ADMIN_KEY=' ~/.snare/solo/solo.env | cut -d= -f2-)
-ADMIN=$(grep '^SNARE_ADMIN_ADDR=' ~/.snare/solo/solo.env | cut -d= -f2-)
+# The solo key file: server.conf, or solo.env before 0.12 (docs/M19-solo-mode.md).
+SOLO_ENV=~/.snare/solo/server.conf
+[ -f "$SOLO_ENV" ] || SOLO_ENV=~/.snare/solo/solo.env
+KEY=$(grep '^SNARE_ADMIN_KEY=' "$SOLO_ENV" | cut -d= -f2-)
+ADMIN=$(grep '^SNARE_ADMIN_ADDR=' "$SOLO_ENV" | cut -d= -f2-)
 ADMIN=${ADMIN:-127.0.0.1:47802}
 curl -s -H "Authorization: Bearer $KEY" "http://$ADMIN/api/events?limit=1000" > "$OUT/events.json"
 curl -s -H "Authorization: Bearer $KEY" "http://$ADMIN/api/tokens" > "$OUT/tokens.json"

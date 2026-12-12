@@ -2,6 +2,7 @@ package alert
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -119,5 +120,32 @@ func TestHookBlockDoesNotClaimAFreeze(t *testing.T) {
 	gw := New(store.Token{ID: "t", Kind: "honey_credential"}, store.Event{At: time.Now(), Session: "gw-1", Containment: store.ContainBlocked})
 	if !strings.Contains(gw.FindingInfo.Desc, "The gateway blocked this call") {
 		t.Fatalf("gateway desc changed: %s", gw.FindingInfo.Desc)
+	}
+}
+
+func TestMuteNoticeIsLoggedAndShown(t *testing.T) {
+	logPath := filepath.Join(t.TempDir(), "notifications.log")
+	var ran []string
+	s := DesktopSink{LogPath: logPath, GOOS: "linux", run: func(c *exec.Cmd) error {
+		ran = append(ran, strings.Join(c.Args, " "))
+		return nil
+	}}
+	if err := s.Notice(context.Background(), MuteNotice("honey .env in orders-api", "tok1")); err != nil {
+		t.Fatal(err)
+	}
+	if len(ran) != 1 || !strings.Contains(ran[0], "Snare: a tripwire was muted — honey .env in orders-api") ||
+		!strings.Contains(ran[0], "snare tokens -enable tok1") {
+		t.Fatalf("ran %q", ran)
+	}
+	b, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(bytes.TrimSpace(b), &m); err != nil {
+		t.Fatal(err)
+	}
+	if m["kind"] != "tripwire_muted" || m["token_id"] != "tok1" || !strings.HasPrefix(m["title"].(string), "Snare: a tripwire was muted") {
+		t.Fatalf("log: %v", m)
 	}
 }

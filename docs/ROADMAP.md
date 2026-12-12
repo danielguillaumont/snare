@@ -66,7 +66,9 @@ Proposed 2026-12-11. Documented attacks on agents (s1ngularity, PromptPwnd, Comm
 - **H3: MET,** with 0 alerts in 20 benign runs.
 - **Found:** the honey file, and Snare's own `solo.env` admin key file, were on every
   inventory, and in the real attack the malware's code reads that list
-  ([results](M24-proof.md#results)). |
+  ([results](M24-proof.md#results)).
+- **Fixed since:** the key file is now `server.conf`, which none of the 41 recorded hunts
+  finds, and muting a tripwire notifies ([M19](M19-solo-mode.md#snares-own-keys)). |
 
 ## M0 detail
 
