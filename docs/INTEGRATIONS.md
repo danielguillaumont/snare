@@ -10,6 +10,33 @@ admin key in `SNARE_ADMIN_URL` / `SNARE_ADMIN_KEY`. It covers three jobs:
 Every `snare` command below is checked by `cmd/snare/integrations_test.go`: if a flag is
 renamed, that test fails until this page is updated.
 
+## The shortest way, on one laptop: `snare up`
+
+For one developer and their own coding agent, there's no server to run
+([M19](M19-solo-mode.md)):
+
+```sh
+snare up
+snare status
+```
+
+`up` does the following:
+1. Starts Snare as a per-user background service, on `127.0.0.1` only.
+2. Plants a honey `.env` in the current git repository, kept out of commits through
+   `.git/info/exclude`.
+3. Adds the Claude Code hook when `~/.claude` exists, and checks the alert path.
+
+Alerts are desktop notifications, and each is also logged to `~/.snare/solo/notifications.log`.
+After `up`, every admin command (`snare events`, `snare incidents`, `snare init`) talks to the
+solo server with nothing to export.
+
+- `-repo a,b` plants in other repositories, and `-repo ""` in none.
+- `-no-service` starts a detached process instead of a service, for containers and CI. It
+  doesn't survive a reboot.
+- `-public-url URL` mints tokens that call back through a URL you route to this machine.
+- `snare down` stops it and removes the hook. `snare down -purge` also deletes the state and
+  the honey files.
+
 ## The short way: `snare init`
 
 `snare init` does section 1 and the liveness part of section 2 in one go

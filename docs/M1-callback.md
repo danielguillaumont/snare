@@ -101,4 +101,6 @@ internal/admin/       admin HTTP API
 | `SNARE_SINK_ALLOW_PRIVATE` | `1` lets tenant sinks target private addresses. Local testing only (M4) |
 | `SNARE_DASHBOARD_ADDR` | Listen address for the tenant dashboard; unset disables it (M4). Admin sessions can triage and disable there (M4e) |
 | `SNARE_DASHBOARD_DEV` | `1` drops the cookie `Secure` flag for plain-HTTP localhost; refused on other addresses (M4) |
+| `SNARE_NOTIFY` / `SNARE_NOTIFY_LOG` | `desktop` adds desktop notifications as an operator sink, each logged first to `SNARE_NOTIFY_LOG`; `log` only logs them (M19) |
+| `SNARE_LOG` / `SNARE_PID_FILE` | Write the server log to a file instead of stdout, and record the server's PID (M19, `snare up` sets both) |
 | `SNARE_EVENT_RETENTION` | Days to keep closed and muted events; unset or `0` keeps everything. Open events are never deleted by age (M4f) |

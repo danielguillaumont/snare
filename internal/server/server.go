@@ -68,6 +68,12 @@ type Config struct {
 	Heartbeat      time.Duration
 	HeartbeatStale time.Duration
 
+	// Notify "desktop" adds desktop notifications as an operator sink (SNARE_NOTIFY;
+	// docs/M19-solo-mode.md); "log" records them without showing them. NotifyLog is where each notification is recorded first
+	// (SNARE_NOTIFY_LOG).
+	Notify    string
+	NotifyLog string
+
 	// Tests: a clock for the pipeline, API, dashboard and metrics, and a resolver for the
 	// DNS probe (it is given the started server, so it can dial its DNS listener).
 	now      func() time.Time
@@ -138,6 +144,10 @@ func FromEnv() (Config, error) {
 	if c.Heartbeat > 0 && c.PublicURL == "" {
 		return Config{}, errors.New("SNARE_HEARTBEAT needs SNARE_PUBLIC_URL: the probe goes through the public URL")
 	}
+	c.Notify, c.NotifyLog = os.Getenv("SNARE_NOTIFY"), os.Getenv("SNARE_NOTIFY_LOG")
+	if c.Notify != "" && c.Notify != "desktop" && c.Notify != "log" {
+		return Config{}, fmt.Errorf("SNARE_NOTIFY=%q: want desktop, or log (record without showing)", c.Notify)
+	}
 	c.SinkAllowPrivate = os.Getenv("SNARE_SINK_ALLOW_PRIVATE") == "1"
 	c.DashboardAddr = os.Getenv("SNARE_DASHBOARD_ADDR")
 	c.DashboardDev = os.Getenv("SNARE_DASHBOARD_DEV") == "1"
@@ -189,6 +199,9 @@ func Start(cfg Config, log *slog.Logger) (*Server, error) {
 	ops := []alert.Target{{Ref: "op:log", Sink: alert.LogSink{Log: log}}}
 	if cfg.WebhookURL != "" {
 		ops = append(ops, alert.Target{Ref: "op:webhook", Sink: alert.WebhookSink{URL: cfg.WebhookURL, Secret: cfg.WebhookSecret}})
+	}
+	if cfg.Notify == "desktop" || cfg.Notify == "log" {
+		ops = append(ops, alert.Target{Ref: "op:desktop", Sink: alert.DesktopSink{LogPath: cfg.NotifyLog, LogOnly: cfg.Notify == "log"}})
 	}
 	policy := egress.Policy{AllowPrivate: cfg.SinkAllowPrivate}
 	reg := metrics.New()

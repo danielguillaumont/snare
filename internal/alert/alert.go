@@ -9,6 +9,7 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -191,11 +192,14 @@ func New(tok store.Token, ev store.Event) Alert {
 	if s := LastInput(ev.Inputs); s != "" {
 		a.FindingInfo.Desc += " " + s
 	}
-	switch ev.Containment {
-	case store.ContainBlocked:
+	switch {
+	case ev.Containment == store.ContainBlocked && strings.HasPrefix(ev.Session, "cc-"):
+		// An agent hook (docs/M18-agent-hooks.md) blocks the one call and freezes nothing.
+		a.FindingInfo.Desc += " The agent's hook blocked this call, so the value was not sent."
+	case ev.Containment == store.ContainBlocked:
 		a.FindingInfo.Desc += " The gateway blocked this call, so the value was not sent, and froze the session " +
 			"until an admin releases it (snare gateway release)."
-	case store.ContainFrozen:
+	case ev.Containment == store.ContainFrozen:
 		a.FindingInfo.Desc += " The gateway froze the session: its tool calls fail until an admin releases it " +
 			"(snare gateway release)."
 	}
