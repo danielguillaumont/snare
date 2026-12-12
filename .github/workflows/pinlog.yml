@@ -31,7 +31,8 @@ jobs:
         with:
           persist-credentials: false
       - id: p
-        run: echo "servers=$(jq -c '[to_entries[] | {i: .key, package: .value.package}]' pinlog/servers.json)" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "servers=$(jq -c '[to_entries[] | {i: .key, package: .value.package}]' pinlog/servers.json)" >> "$GITHUB_OUTPUT"
 
   collect:
     needs: plan
