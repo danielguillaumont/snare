@@ -1,0 +1,49 @@
+name: Snare tripwires for agent jobs
+description: Plants honey secrets an honest job never uses, blocks agent tool calls that would send one out, and fails the job when one is touched.
+author: danielguillaumont
+branding:
+  icon: alert-triangle
+  color: orange
+inputs:
+  honey-env:
+    description: Comma-separated honey environment variables exported to later steps. Name them like the job's real secrets.
+    default: DEPLOY_API_KEY
+  hooks:
+    description: "claude-code: install Snare's hook in ~/.claude/settings.json, so a tool call carrying a honey value is blocked. none: no hook."
+    default: claude-code
+  mcp-config:
+    description: Optional MCP client config whose servers go behind Snare's gateway.
+    default: ""
+  workspace:
+    description: Checkout to plant a honey .env in (kept out of git). Empty for none.
+    default: ${{ github.workspace }}
+  fail-on:
+    description: "Fail the job on: alert (default), warning (alerts too), or never."
+    default: alert
+  server-url:
+    description: Optional team Snare admin API. Default is a Snare for this job only, on the runner's loopback.
+    default: ""
+  admin-key:
+    description: Admin key for server-url. Pass a secret.
+    default: ""
+  command:
+    description: "start (default; the check runs when the job ends) or check (run the check now)."
+    default: start
+  snare-version:
+    description: Snare release to download.
+    default: 0.10.0
+  snare-path:
+    description: Use this snare binary instead of downloading one.
+    default: ""
+outputs:
+  alerts:
+    description: Tripwire touches in this job (set by command check).
+  warnings:
+    description: Honey values that reached the agent (set by command check).
+  incident:
+    description: The first alert's incident id, or 0.
+runs:
+  using: node24
+  main: main.js
+  post: post.js
+  post-if: always()
