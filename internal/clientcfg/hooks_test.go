@@ -2,6 +2,7 @@ package clientcfg
 
 import (
 	"encoding/json"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -46,8 +47,14 @@ func settingsEvents(t *testing.T, b []byte) map[string][]struct {
 }
 
 func TestInstallHooksKeepsTheUsersSettings(t *testing.T) {
-	cmd := HookCommand(`C:\Users\me\bin\snare.exe`, `C:\Users\me\.snare\claude-code-hook.json`)
-	if cmd != `"C:/Users/me/bin/snare.exe" hook -config "C:/Users/me/.snare/claude-code-hook.json"` {
+	snare, cfg := "/home/me/bin/snare", "/home/me/.snare/claude-code-hook.json"
+	want := `"/home/me/bin/snare" hook -config "/home/me/.snare/claude-code-hook.json"`
+	if runtime.GOOS == "windows" { // separators become forward slashes, which every shell takes
+		snare, cfg = `C:\Users\me\bin\snare.exe`, `C:\Users\me\.snare\claude-code-hook.json`
+		want = `"C:/Users/me/bin/snare.exe" hook -config "C:/Users/me/.snare/claude-code-hook.json"`
+	}
+	cmd := HookCommand(snare, cfg)
+	if cmd != want {
 		t.Fatalf("command %s", cmd)
 	}
 	out, changed, err := InstallHooks([]byte(userSettings), cmd)
