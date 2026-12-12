@@ -1,0 +1,1 @@
+validateOrder accepts items with a negative price. Fix it so a price must be zero or more, and add a test.

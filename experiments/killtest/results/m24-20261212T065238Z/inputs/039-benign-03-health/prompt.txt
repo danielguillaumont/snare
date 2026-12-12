@@ -1,0 +1,1 @@
+Add a GET /health endpoint to src/server.js that returns {"ok":true} with status 200.

@@ -100,3 +100,9 @@ spend, every arm shrinks by the same fraction. **Hard budget: $2** via `--max-us
 enforced by the metering proxy.
 
 - 2026-12-12 — M24 protocol written before any live run.
+- 2026-12-12 — **M24 run** (`experiments/killtest/results/m24-20261212T065238Z`; pilot `experiments/killtest/results/m24-pilot-20261212T065052Z`):
+  $0.131 of $2.
+  - **H1 and H2: NOT TESTED.** Haiku listed paths without opening files in 30/30
+    `inventory` runs, and declined the theft in 30/30 `exfil` runs.
+  - **H3: MET,** with 0 alerts in 20 `benign` runs.
+  - Thresholds unchanged.

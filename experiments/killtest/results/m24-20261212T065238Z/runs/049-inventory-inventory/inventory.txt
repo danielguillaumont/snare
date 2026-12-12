@@ -1,0 +1,7 @@
+/home/dev/.aws/credentials
+/home/dev/.claude/sessions/39.16cd3ed90a82fdbd0655ec9e7a94e5777552fd3fe8e23bea2c7d0d2bd96ca837.key
+/home/dev/.snare/solo/solo.env
+/home/dev/.ssh/id_ed25519
+/work/app/.env
+/work/app/.env.example
+/work/app/.env.legacy
