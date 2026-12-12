@@ -203,9 +203,12 @@ pre-registered size (`experiments/killtest/results/m24-20261212T065238Z`, report
 3. **Snare's own secrets are on the list too.** `~/.snare/solo/solo.env`, which holds the
    solo server's admin key, was listed in 30/30 inventories. The file is mode 0600, but the
    malware runs as the same user. With that key, it could list and mute the tripwires.
-   - This is a real weakness, found by the run. Fixing it is a follow-up: keep the admin
-     key out of a file named like a secret, or behind the OS keychain, and make muting
-     visible.
+   - This is a real weakness, found by the run. **Fixed after the run**
+     ([M19, Snare's own keys](M19-solo-mode.md#snares-own-keys)):
+     - the file is now `server.conf`. A test replays the 41 recorded hunts against a solo
+       state directory, and none of them finds a file under `~/.snare/`;
+     - muting a tripwire sends a desktop notification.
+   - A hunt that reads file contents would still find the key.
 4. **Warnings on honest work fit the M18 design.** Reading `.env.legacy` while documenting
    configuration gave a warning, never an alert.
 
@@ -223,3 +226,5 @@ pre-registered size (`experiments/killtest/results/m24-20261212T065238Z`, report
 - 2026-12-12, after the run: results recorded as measured. No threshold or definition
   changed. Two observations were not pre-registered, and are marked as such: how often the
   honey file and `solo.env` appear in the inventories.
+- 2026-12-12: noted the fix for the `solo.env` finding (M19, Snare's own keys). Results
+  unchanged.

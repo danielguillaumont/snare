@@ -66,6 +66,10 @@ type API struct {
 	// Beats rates heartbeat channels (M11). Now is a clock for tests.
 	Beats store.BeatPolicy
 	Now   func() time.Time
+
+	// OnMute, when set, is called after a tripwire is muted, so muting is never silent
+	// (docs/M19-solo-mode.md, Snare's own keys). It must not block.
+	OnMute func(store.Token)
 }
 
 type MintRequest struct {
@@ -432,6 +436,13 @@ func (a *API) setTokenDisabled(disabled bool) http.HandlerFunc {
 			return
 		}
 		a.Log.Info("tripwire state changed", "token", id, "disabled", disabled, "tenant", principal(r).TenantID)
+		if disabled && a.OnMute != nil {
+			if tok, err := a.view(r).GetToken(r.Context(), id); err == nil {
+				a.OnMute(tok)
+			} else {
+				a.OnMute(store.Token{ID: id, Disabled: true})
+			}
+		}
 		w.WriteHeader(http.StatusNoContent)
 	}
 }

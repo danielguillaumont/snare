@@ -43,6 +43,20 @@ func Healthy(ctx context.Context, adminURL string) bool {
 	return resp.StatusCode == http.StatusOK
 }
 
+// WaitDown waits until the admin API stops answering, up to timeout.
+func WaitDown(ctx context.Context, adminURL string, timeout time.Duration) bool {
+	deadline := time.Now().Add(timeout)
+	for {
+		if !Healthy(ctx, adminURL) {
+			return true
+		}
+		if time.Now().After(deadline) || ctx.Err() != nil {
+			return false
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+}
+
 // WaitHealthy polls Healthy until it answers or the timeout passes.
 func WaitHealthy(ctx context.Context, adminURL string, timeout time.Duration) bool {
 	deadline := time.Now().Add(timeout)

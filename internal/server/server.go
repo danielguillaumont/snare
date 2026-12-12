@@ -200,8 +200,20 @@ func Start(cfg Config, log *slog.Logger) (*Server, error) {
 	if cfg.WebhookURL != "" {
 		ops = append(ops, alert.Target{Ref: "op:webhook", Sink: alert.WebhookSink{URL: cfg.WebhookURL, Secret: cfg.WebhookSecret}})
 	}
+	var onMute func(store.Token)
 	if cfg.Notify == "desktop" || cfg.Notify == "log" {
-		ops = append(ops, alert.Target{Ref: "op:desktop", Sink: alert.DesktopSink{LogPath: cfg.NotifyLog, LogOnly: cfg.Notify == "log"}})
+		desk := alert.DesktopSink{LogPath: cfg.NotifyLog, LogOnly: cfg.Notify == "log"}
+		ops = append(ops, alert.Target{Ref: "op:desktop", Sink: desk})
+		// Muting is never silent (docs/M19-solo-mode.md, Snare's own keys).
+		onMute = func(tok store.Token) {
+			go func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+				defer cancel()
+				if err := desk.Notice(ctx, alert.MuteNotice(tok.Label, tok.ID)); err != nil {
+					log.Warn("mute notification", "token", tok.ID, "err", err)
+				}
+			}()
+		}
 	}
 	policy := egress.Policy{AllowPrivate: cfg.SinkAllowPrivate}
 	reg := metrics.New()
@@ -258,7 +270,8 @@ func Start(cfg Config, log *slog.Logger) (*Server, error) {
 	}
 	s.AdminAddr = adminLn.Addr().String()
 	api := &admin.API{Key: cfg.AdminKey, Signer: signer, Store: st, PublicURL: cfg.PublicURL, URLPath: cfg.URLPath, Zone: cfg.Zone, Log: log,
-		Sealer: sealer, Egress: policy, Resolver: resolver, Metrics: reg, Wake: ob.Notify, Beats: beats, Now: cfg.now}
+		Sealer: sealer, Egress: policy, Resolver: resolver, Metrics: reg, Wake: ob.Notify, Beats: beats, Now: cfg.now,
+		OnMute: onMute}
 	s.adminSrv = &http.Server{Handler: api.Handler(), ReadHeaderTimeout: 5 * time.Second}
 	go s.serveHTTP(s.adminSrv, adminLn, "admin")
 

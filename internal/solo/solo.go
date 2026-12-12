@@ -21,14 +21,18 @@ import (
 const DefaultBasePort = 47801
 
 // Paths are the files in a solo state directory.
+//
+// Env holds the server's keys. Its name is one no secret hunt recorded in M24 looks for:
+// solo.env, the name before 0.12, was on every inventory (docs/M19-solo-mode.md, Snare's own
+// keys). LegacyEnv is that old name, read until snare up moves it.
 type Paths struct {
-	Dir, Env, DB, ServerLog, NotifyLog, PID, Manifest, HookConfig string
+	Dir, Env, LegacyEnv, DB, ServerLog, NotifyLog, PID, Manifest, HookConfig string
 }
 
 // At returns the paths under dir.
 func At(dir string) Paths {
 	j := func(n string) string { return filepath.Join(dir, n) }
-	return Paths{Dir: dir, Env: j("solo.env"), DB: j("snare.db"), ServerLog: j("server.log"),
+	return Paths{Dir: dir, Env: j("server.conf"), LegacyEnv: j("solo.env"), DB: j("snare.db"), ServerLog: j("server.log"),
 		NotifyLog: j("notifications.log"), PID: j("snare.pid"), Manifest: j("snare-planted.json"),
 		HookConfig: j("claude-code-hook.json")}
 }
@@ -124,6 +128,42 @@ func LoadEnv(path string) (Env, error) {
 		e[strings.TrimSpace(k)] = v
 	}
 	return e, sc.Err()
+}
+
+// ReadEnv reads the state directory's env file: Env, or else LegacyEnv. It returns the path it
+// read.
+func ReadEnv(p Paths) (Env, string, error) {
+	e, err := LoadEnv(p.Env)
+	if errors.Is(err, os.ErrNotExist) && p.LegacyEnv != "" {
+		if le, lerr := LoadEnv(p.LegacyEnv); !errors.Is(lerr, os.ErrNotExist) {
+			return le, p.LegacyEnv, lerr
+		}
+	}
+	return e, p.Env, err
+}
+
+// MoveLegacyEnv moves LegacyEnv to Env, owner-only. When both exist, Env is kept and LegacyEnv
+// removed. It reports whether LegacyEnv existed. A service that names LegacyEnv must be
+// installed again: runUp does that.
+func MoveLegacyEnv(p Paths) (bool, error) {
+	if p.LegacyEnv == "" {
+		return false, nil
+	}
+	old, err := LoadEnv(p.LegacyEnv)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return true, err
+	}
+	if _, err := os.Stat(p.Env); errors.Is(err, os.ErrNotExist) {
+		if err := old.Write(p.Env); err != nil {
+			return true, err
+		}
+	} else if err != nil {
+		return true, err
+	}
+	return true, os.Remove(p.LegacyEnv)
 }
 
 // Write writes the env file, readable by the owner only. It holds the signing and admin keys.

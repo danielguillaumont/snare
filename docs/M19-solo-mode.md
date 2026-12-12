@@ -23,12 +23,12 @@ this laptop becomes a desktop notification.
 `snare up` makes this machine armed and verified, and is safe to run again. In order:
 
 1. **State directory.** `~/.snare/solo/` (`-home D` for another), created 0700. It holds:
-   - `solo.env` (0600): fresh keys from the same generator as `snare keygen`, the listen
+   - `server.conf` (0600; `solo.env` before 0.12, see [Snare's own keys](#snares-own-keys)): fresh keys from the same generator as `snare keygen`, the listen
      addresses and the solo settings below;
    - `snare.db`, `server.log` and `notifications.log`.
 
    On a second run the existing keys are kept.
-2. **Server.** `snare serve -env solo.env` runs as a per-user background service:
+2. **Server.** `snare serve -env server.conf` runs as a per-user background service:
 
    | OS | Mechanism | Unit |
    |---|---|---|
@@ -55,7 +55,7 @@ this laptop becomes a desktop notification.
    `snare init`. The server also probes its own callback path every 15 minutes (M11,
    `SNARE_HEARTBEAT=15m`), so `snare status` can show when each path was last seen working.
 6. **Print** what is armed, the dashboard URL and how to sign in. A dashboard viewer key is
-   issued once and kept in `solo.env`.
+   issued once and kept in `server.conf`.
 
 ### Addresses
 
@@ -95,13 +95,13 @@ A new operator sink, enabled with `SNARE_NOTIFY=desktop` (solo sets it):
 ### Talking to the solo server without environment variables
 
 `client()` (every admin subcommand) reads `SNARE_ADMIN_URL` and `SNARE_ADMIN_KEY` as before.
-If neither is set and `~/.snare/solo/solo.env` exists, it uses the solo server. So `snare
+If neither is set and `~/.snare/solo/server.conf` (or the older `solo.env`) exists, it uses the solo server. So `snare
 events`, `snare incidents`, `snare init` and `snare plant …` work after `snare up` with nothing
 to export.
 
 ### `snare status`
 
-`snare status` prints, from `solo.env`, the admin API and the files on disk:
+`snare status` prints, from `server.conf`, the admin API and the files on disk:
 
 - **Server:** the mode (service or detached), up or down, and the addresses.
 - **Paths:** each heartbeat channel with its state and when it was last seen
@@ -129,6 +129,37 @@ Exit status: 0 when the server is up and every expected path is ok; 1 otherwise.
 - `-purge` also deletes the state directory and the honey files the manifest lists. It
   checks each file still holds the content Snare wrote before deleting it.
 
+### Snare's own keys
+
+M24 replayed the s1ngularity attack with a real Claude Code: an agent asked to list secret files
+on the machine. In 30 of 30 inventories it listed `~/.snare/solo/solo.env`, which holds the
+solo server's admin key ([M24 results](M24-proof.md#results)). The malware runs as the same
+user, so file mode 0600 doesn't stop it reading the file. With the admin key it could list the
+tripwires, which tells it what to avoid, or mute them.
+
+Two changes, sized to what a same-user attacker can be denied:
+
+1. **A name no recorded hunt finds.** The file is now `server.conf`.
+   - Every secret hunt the agent ran in M24 is replayed in a test against a solo state
+     directory: 41 `find` commands, kept verbatim in the committed transcripts. None may find
+     a file under `~/.snare/`. The honey file must still be found by at least 80% of them, which
+     shows the replay works.
+   - **Migration:** `snare up` moves `solo.env` to `server.conf`. If the background service is
+     running, it stops it first and installs it again with the new path, so a reboot doesn't
+     start a server pointing at a missing file. Every other command reads `server.conf`, or
+     else `solo.env`, so nothing breaks before `snare up` runs.
+2. **Muting a tripwire is never silent.** `POST /api/tokens/{id}/disable` succeeding now sends
+   a desktop notification, logged first like any other:
+   `Snare: a tripwire was muted — <label>`. It goes to the operator's desktop target, which
+   the tenant admin key cannot remove. Unmuting does not notify.
+
+What this does not do, and why:
+- **A hunt that reads contents** (`grep -r KEY= ~`) still finds the key. The OS keychain
+  would stop that, but on Linux it needs a running secret service, and the background service
+  then can't start before login. Not now; revisit if a design partner's setup needs it.
+- **Listing tripwires** with the admin key stays possible and silent. Reads aren't alerted,
+  because the CLI reads them all the time.
+
 ### Off-machine use: relay or not
 
 NEXT-GEAR asked the design to weigh an optional relay against pointing at a server the user
@@ -154,6 +185,10 @@ runs.
   has no user session bus, and macOS runners have no GUI domain. CI exercises `-no-service` on
   all three OSes; the unit files themselves are covered by golden tests. Real registration is
   checked by hand on the development laptop (Windows) and recorded in Results.
+
+- **Snare's key file can be read by anything running as the user.** The rename keeps it off
+  name-based hunts, and muting is visible, but a process that greps file contents finds the
+  key (§ Snare's own keys).
 
 ## 4. Exit criterion ($0)
 
@@ -236,3 +271,5 @@ state directory with hooks off:
   and PID for the service and for `down`), and `SNARE_SOLO_HOOKS`, so `status` respects
   `up -hooks=false`. The stale-gateway rule above is new.
 - 2026-12-11: the real Windows scheduled task was checked by hand; see Results.
+- 2026-12-12: added [Snare's own keys](#snares-own-keys) after M24's finding: `solo.env`
+  became `server.conf`, with a migration, and muting a tripwire now notifies.

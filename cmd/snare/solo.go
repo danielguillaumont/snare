@@ -59,7 +59,7 @@ func soloClient() (*admin.Client, bool) {
 	if err != nil {
 		return nil, false
 	}
-	e, err := solo.LoadEnv(solo.At(dir).Env)
+	e, _, err := solo.ReadEnv(solo.At(dir))
 	if err != nil || e["SNARE_ADMIN_KEY"] == "" {
 		return nil, false
 	}
@@ -135,7 +135,7 @@ func runUp(ctx context.Context, o soloOptions, out io.Writer) error {
 	if err := os.MkdirAll(p.Dir, 0o700); err != nil {
 		return err
 	}
-	e, err := solo.LoadEnv(p.Env)
+	e, from, err := solo.ReadEnv(p)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 		e = solo.NewEnv(p, o.BasePort, o.PublicURL)
@@ -143,7 +143,10 @@ func runUp(ctx context.Context, o soloOptions, out io.Writer) error {
 	case err != nil:
 		return err
 	default:
-		fmt.Fprintf(out, "using %s\n", p.Env)
+		fmt.Fprintf(out, "using %s\n", from)
+	}
+	if err := moveLegacyEnv(ctx, o, e, out); err != nil {
+		return err
 	}
 
 	// 1. The server.
@@ -308,11 +311,36 @@ func statusCmd(args []string) error {
 	return nil
 }
 
+// moveLegacyEnv moves solo.env, the key file's name before 0.12, to server.conf. A running
+// background service names the old file, so it is stopped here and installed again by step 1
+// of runUp (docs/M19-solo-mode.md, Snare's own keys).
+func moveLegacyEnv(ctx context.Context, o soloOptions, e solo.Env, out io.Writer) error {
+	p := o.Paths
+	if _, err := os.Stat(p.LegacyEnv); err != nil {
+		return nil
+	}
+	if e[solo.KeyMode] == "service" && solo.Healthy(ctx, e.AdminURL()) {
+		svc, err := o.service()
+		if err != nil {
+			return err
+		}
+		svc.Uninstall()
+		if !solo.WaitDown(ctx, e.AdminURL(), 15*time.Second) {
+			return fmt.Errorf("moving %s: the background service didn't stop", p.LegacyEnv)
+		}
+	}
+	if _, err := solo.MoveLegacyEnv(p); err != nil {
+		return fmt.Errorf("moving %s: %w", p.LegacyEnv, err)
+	}
+	fmt.Fprintf(out, "moved solo.env to server.conf: secret hunts look for *.env files (M24)\n")
+	return nil
+}
+
 // runStatus prints what is armed and returns the exit code: 0 when the server is up and every
 // expected path is verified, 1 otherwise.
 func runStatus(ctx context.Context, o soloOptions, out io.Writer) int {
 	p := o.Paths
-	e, err := solo.LoadEnv(p.Env)
+	e, _, err := solo.ReadEnv(p)
 	if err != nil {
 		fmt.Fprintf(out, "Solo mode is not set up here (%s): run snare up\n", p.Env)
 		return 1
@@ -448,7 +476,7 @@ func downCmd(args []string) error {
 
 func runDown(ctx context.Context, o soloOptions, out io.Writer) error {
 	p := o.Paths
-	e, err := solo.LoadEnv(p.Env)
+	e, _, err := solo.ReadEnv(p)
 	if err != nil {
 		return fmt.Errorf("solo mode is not set up here (%s)", p.Env)
 	}

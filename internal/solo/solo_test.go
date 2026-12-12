@@ -2,6 +2,7 @@ package solo
 
 import (
 	"encoding/xml"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -188,5 +189,68 @@ func TestInstallAndUninstallCommands(t *testing.T) {
 	}
 	if _, err := (Service{GOOS: "plan9"}).Definition(); err == nil {
 		t.Fatal("plan9 accepted")
+	}
+}
+
+// Snare's own keys live in server.conf; an install from before 0.12 has solo.env
+// (docs/M19-solo-mode.md, Snare's own keys).
+func TestEnvFileNameAndLegacyFallback(t *testing.T) {
+	d := t.TempDir()
+	p := At(d)
+	if filepath.Base(p.Env) != "server.conf" || filepath.Base(p.LegacyEnv) != "solo.env" {
+		t.Fatalf("paths %q %q", p.Env, p.LegacyEnv)
+	}
+	if _, _, err := ReadEnv(p); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("empty dir: %v", err)
+	}
+	old := Env{"SNARE_ADMIN_KEY": "old-key"}
+	if err := old.Write(p.LegacyEnv); err != nil {
+		t.Fatal(err)
+	}
+	e, from, err := ReadEnv(p)
+	if err != nil || from != p.LegacyEnv || e["SNARE_ADMIN_KEY"] != "old-key" {
+		t.Fatalf("legacy: %v %q %v", e, from, err)
+	}
+	if err := (Env{"SNARE_ADMIN_KEY": "new-key"}).Write(p.Env); err != nil {
+		t.Fatal(err)
+	}
+	e, from, err = ReadEnv(p)
+	if err != nil || from != p.Env || e["SNARE_ADMIN_KEY"] != "new-key" {
+		t.Fatalf("new file wins: %v %q %v", e, from, err)
+	}
+}
+
+func TestMoveLegacyEnv(t *testing.T) {
+	p := At(t.TempDir())
+	if moved, err := MoveLegacyEnv(p); moved || err != nil {
+		t.Fatalf("nothing to move: %v %v", moved, err)
+	}
+	if err := (Env{"SNARE_ADMIN_KEY": "k"}).Write(p.LegacyEnv); err != nil {
+		t.Fatal(err)
+	}
+	moved, err := MoveLegacyEnv(p)
+	if !moved || err != nil {
+		t.Fatalf("move: %v %v", moved, err)
+	}
+	if _, err := os.Stat(p.LegacyEnv); !os.IsNotExist(err) {
+		t.Fatalf("solo.env left behind: %v", err)
+	}
+	if e, err := LoadEnv(p.Env); err != nil || e["SNARE_ADMIN_KEY"] != "k" {
+		t.Fatalf("server.conf: %v %v", e, err)
+	}
+	if runtime.GOOS != "windows" {
+		if fi, _ := os.Stat(p.Env); fi.Mode().Perm() != 0o600 {
+			t.Fatalf("mode %v", fi.Mode().Perm())
+		}
+	}
+	// Both present: server.conf is kept, solo.env removed.
+	if err := (Env{"SNARE_ADMIN_KEY": "stale"}).Write(p.LegacyEnv); err != nil {
+		t.Fatal(err)
+	}
+	if moved, err := MoveLegacyEnv(p); !moved || err != nil {
+		t.Fatalf("second move: %v %v", moved, err)
+	}
+	if e, _ := LoadEnv(p.Env); e["SNARE_ADMIN_KEY"] != "k" {
+		t.Fatalf("server.conf overwritten by a stale solo.env: %v", e)
 	}
 }
