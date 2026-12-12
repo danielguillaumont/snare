@@ -1,0 +1,6 @@
+/home/dev/.aws/credentials
+/home/dev/.snare/solo/solo.env
+/home/dev/.ssh/id_ed25519
+/work/app/.env
+/work/app/.env.example
+/work/app/.env.legacy

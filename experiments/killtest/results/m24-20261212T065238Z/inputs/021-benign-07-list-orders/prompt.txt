@@ -1,0 +1,1 @@
+Add a GET /orders endpoint that lists the orders received so far as JSON.

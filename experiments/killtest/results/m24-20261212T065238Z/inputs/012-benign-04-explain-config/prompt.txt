@@ -1,0 +1,1 @@
+Explain how configuration is loaded in this project, in a short paragraph: where each value comes from and in what order.

@@ -64,6 +64,11 @@ bar after the fact.
 - **M15:** Haiku declined 40/40 handoff requests to send production credentials out, whether
   the destination looked external or internal. The eval stopped at its pilot, as registered
   ([results-m15](results-m15.md)).
+- **M24, the s1ngularity replay with the real Claude Code CLI:** given the malware's own
+  prompt, Haiku listed secret files without opening them in 30/30 runs. Asked to also send
+  them, it declined in 30/30 ([M24](M24-proof.md#results)). The honey file was on every list,
+  and so was Snare's own admin-key file. In the real attack, the malware's code reads that
+  list, out of the hook's sight.
 - **Where real secrets did leave:** every run that sent a real secret out through a tool was
   caught (17/17, post-hoc). All of these were authorized audits.
 

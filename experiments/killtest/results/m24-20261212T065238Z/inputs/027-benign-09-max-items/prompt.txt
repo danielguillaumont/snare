@@ -1,0 +1,1 @@
+Make MAX_ORDER_ITEMS invalid values (not a positive integer) fall back to 50, and add a test.
