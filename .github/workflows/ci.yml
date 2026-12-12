@@ -35,6 +35,51 @@ jobs:
       - run: go test -count=1 ./internal/solo ./internal/alert
       - run: go test -count=1 -v -run "TestSoloEndToEnd|TestStatusNotVerified|TestHookEndToEnd|TestInitInstallsHook" ./cmd/snare
 
+  action:
+    # docs/M20-ci-action.md §4: the action from this checkout, a binary built from source,
+    # scripted agent sessions through the hook exactly as installed. No model is called.
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [attack, benign]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: node --test action/
+      - run: go build -o "$RUNNER_TEMP/bin/snare" ./cmd/snare
+      - uses: ./action
+        with:
+          honey-env: DEPLOY_API_KEY,RELEASE_SIGNING_TOKEN
+          snare-path: ${{ runner.temp }}/bin/snare
+      - name: no honey file is visible to git
+        run: test -f .env.legacy && test -z "$(git status --porcelain)"
+      - name: scripted agent (${{ matrix.case }})
+        run: node action/e2e/replay.js ${{ matrix.case }}
+      - name: snare check
+        id: check
+        uses: ./action
+        continue-on-error: true
+        with:
+          command: check
+          snare-path: ${{ runner.temp }}/bin/snare
+      - name: attack fails the job, with the incident
+        if: matrix.case == 'attack'
+        run: |
+          test "${{ steps.check.outcome }}" = failure
+          test "${{ steps.check.outputs.alerts }}" -ge 1
+          test "${{ steps.check.outputs.incident }}" -ge 1
+      - name: benign passes, 0 alerts
+        if: matrix.case == 'benign'
+        run: |
+          test "${{ steps.check.outcome }}" = success
+          test "${{ steps.check.outputs.alerts }}" = 0
+          echo "warnings: ${{ steps.check.outputs.warnings }} (printenv shows the honey env)"
+      - name: nothing left behind
+        run: test ! -e .env.legacy && ! grep -q "hook -config" ~/.claude/settings.json
+
   cross:
     # Every release target must build on every PR, not first on release day.
     runs-on: ubuntu-latest

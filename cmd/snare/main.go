@@ -77,6 +77,8 @@ func main() {
 		err = statusCmd(os.Args[2:])
 	case "down":
 		err = downCmd(os.Args[2:])
+	case "ci":
+		err = ciCmd(os.Args[2:])
 	case "mint":
 		err = mint(os.Args[2:])
 	case "advise":
@@ -133,6 +135,8 @@ func usage() {
   snare up [-repo DIR,...] [-no-service] [-ports N] [-public-url URL] [-home D] [-hooks=false]
   snare status [-home D]
   snare down [-purge] [-home D]
+  snare ci start [-dir D] [-workspace W] [-env-names A,B] [-claude-settings F|none] [-mcp-config F] [-server-url U]
+  snare ci check [-dir D] [-fail-on alert|warning|never] [-no-cleanup]
   snare mint -kind K -label L [-memo M]
   snare events [-token ID] [-status open|acknowledged|resolved|false_positive] [-limit N]
   snare incidents [-limit N] | -id N
