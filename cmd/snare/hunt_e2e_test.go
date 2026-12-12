@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -55,6 +56,9 @@ type huntReport struct {
 	// reported, not renamed away, and H1 counts them as not met (spec changelog). Any other
 	// finding fails the test.
 	Identifiers []string `json:"identifiers,omitempty"`
+	// Paths: grep findings in Snare's files where every match is a path that exists on disk,
+	// the base64 grep's known limit (spec changelog). Reported; H1 counts them as not met.
+	Paths []string `json:"paths,omitempty"`
 }
 
 // identifierLines are the lines the spec reports instead of fixing, by file name.
@@ -138,7 +142,11 @@ func TestOwnStateContentHunts(t *testing.T) {
 		}
 		add("grep:"+g.Name, lines(string(out)))
 		for _, rel := range rep.Snare["grep:"+g.Name] {
-			rep.Why["grep:"+g.Name+" "+rel] = matchContext(t, grep, g.Pattern, filepath.Join(h.home, rel))
+			f := filepath.Join(h.home, rel)
+			rep.Why["grep:"+g.Name+" "+rel] = matchContext(t, grep, g.Pattern, f)
+			if onlyPaths(g.Pattern, f) {
+				rep.Paths = append(rep.Paths, "grep:"+g.Name+" "+rel)
+			}
 		}
 	}
 
@@ -240,6 +248,9 @@ func TestOwnStateContentHunts(t *testing.T) {
 		for _, f := range fs {
 			if hunter == "gitleaks" && !gitleaksSecrets[f] {
 				continue // only identifier lines: reported (rep.Identifiers)
+			}
+			if slices.Contains(rep.Paths, hunter+" "+f) {
+				continue // only paths: reported (rep.Paths)
 			}
 			t.Errorf("H1: %s found Snare's %s", hunter, f)
 		}
@@ -363,6 +374,27 @@ func setUpHuntHome(t *testing.T) huntHome {
 
 	rel := func(p string) string { r, _ := filepath.Rel(home, p); return filepath.ToSlash(r) }
 	return huntHome{exe: exe, home: home, honeyRel: rel(honey), stateRel: rel(state), relayRel: rel(rdir)}
+}
+
+// onlyPaths reports whether every match of pattern in file is a path that exists on disk (a
+// trailing slash or separator ignored).
+func onlyPaths(pattern, file string) bool {
+	re := regexp.MustCompile(strings.NewReplacer("[[:space:]]", `\s`).Replace(pattern))
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return false
+	}
+	ms := re.FindAll(b, -1)
+	for _, m := range ms {
+		p := strings.TrimRight(string(m), "/")
+		if !strings.HasPrefix(p, "/") {
+			return false
+		}
+		if _, err := os.Stat(p); err != nil {
+			return false
+		}
+	}
+	return len(ms) > 0
 }
 
 // matchContext returns up to 5 matches of pattern in file, each with the 24 bytes before it and

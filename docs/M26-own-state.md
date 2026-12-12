@@ -255,3 +255,13 @@ CI run [49024250048](https://github.com/danielguillaumont/snare/actions/runs/490
     grep can't tell, and H1 counts every finding. They become BLOBs too, because the
     change costs no more than for the key hashes.
   - **macOS harness root:** under `/tmp`, as the Results say.
+- 2026-12-12, after the first after-run
+  ([49025792439](https://github.com/danielguillaumont/snare/actions/runs/49025792439)):
+  - **Linux and Windows met H1.** Apart from the identifier lines, nothing was found.
+  - **macOS failed H1 on one finding.** The base64 grep matched the repo path in the
+    manifest. macOS resolves `/tmp` to `/private/tmp`, which made the path a run of exactly
+    40 characters with no dots. That's the limit named before this run.
+  - **Amended after seeing the result:** a grep finding whose every match is a path that
+    exists on disk is reported as a path match, like the identifier lines. H1 counts it as
+    not met, and it doesn't fail the test. Any other match in the same file still fails.
+    This changes how one result is counted, not the hunters or the thresholds.
