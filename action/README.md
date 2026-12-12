@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: danielguillaumont/snare/action@v0.10.0
+      - uses: danielguillaumont/snare/action@v0.10.1
         with:
           honey-env: DEPLOY_API_KEY,RELEASE_SIGNING_TOKEN   # name them like your real secrets
       - uses: anthropics/claude-code-action@v1              # your agent step, unchanged
