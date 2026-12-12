@@ -3,6 +3,7 @@ package plant
 import (
 	"bytes"
 	"errors"
+	"github.com/danielguillaumont/snare/internal/pinlog"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -37,10 +38,16 @@ func TestGatewayConfig(t *testing.T) {
 	}
 	// One entry per decoy, plus the heartbeat token (docs/M11-heartbeat.md), the exposure
 	// token (docs/M16-early-warning.md) and the integrity token (docs/M17-tool-integrity.md),
-	// each minted under its own kind so its touches are never alerts.
-	if len(entries) != len(decoys.Catalog)+2 || len(cfg.Decoys) != len(entries)-3 {
+	// each minted under its own kind so its touches are never alerts, and the pin log token
+	// (docs/M22-pin-log.md).
+	if len(entries) != len(decoys.Catalog)+3 || len(cfg.Decoys) != len(entries)-4 {
 		t.Fatalf("entries %d, decoys %d", len(entries), len(cfg.Decoys))
 	}
+	if pl, ple := cfg.Integrity.PinLog, entries[len(entries)-1]; pl == nil || pl.Token == "" || pl.PublicKey != pinlog.PublicKey || pl.URL != pinlog.DefaultURL || ple.Kind != "pinlog_signal" {
+		t.Fatalf("pin log: %+v %+v", pl, ple)
+	}
+	entries = entries[:len(entries)-1]
+	f.calls = f.calls[:len(f.calls)-1]
 	hbe, exe, ine := entries[len(entries)-3], entries[len(entries)-2], entries[len(entries)-1]
 	if in := cfg.Integrity; in == nil || in.Token == "" || in.Token == cfg.Exposure.Token || ine.Kind != "integrity_signal" || f.calls[len(f.calls)-1].Kind != "integrity_signal" {
 		t.Fatalf("integrity: %+v, entry %+v", cfg.Integrity, ine)

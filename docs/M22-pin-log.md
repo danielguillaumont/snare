@@ -187,10 +187,19 @@ on this PR, with no credentials:
   explained.
 - The exit criterion's first half, at least 25 servers, is met by this one run.
 
+**Publishing turned on 2026-12-12:**
+- The signing key is set and the daily schedule is on.
+- The first publish run, [48936140205](https://github.com/danielguillaumont/snare/actions/runs/48936140205),
+  signed 392 entries. They are live at <https://danielguillaumont.github.io/snare/pinlog/>.
+- `snare pinlog verify` checks the live copy against the public key
+  `iEcMyaXMQHHg9LZACLzo3iCxFPbv+b5FMjYjt7KepfU=`, which is also embedded as
+  `pinlog.PublicKey`. Planting now turns the check on by default.
+- The 4 weeks start on that date.
+
 **Not yet shown:**
-- **Churn over 4 weeks.** It needs the signing key set and the daily schedule publishing.
-- **A gateway against the published log.** Planting turns the check on only once
-  `pinlog.PublicKey` holds the published key.
+- **Churn over 4 weeks:** due 2027-01-09.
+- **A real-world gateway session against the published log.** The end-to-end test uses a
+  local copy.
 
 ## Changelog
 
