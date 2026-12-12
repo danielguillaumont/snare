@@ -24,7 +24,8 @@ doesn't change that. Two kinds of attacker run as the user:
     person hands that person a server key.
   - **What can be denied:** everything. Nothing in Snare's state needs to look like a secret.
 - **A Snare-aware attacker** knows the layout. It doesn't need any key:
-  - `snare.db` holds every tripwire's label and memo in plain text.
+  - `snare.db` holds every tripwire's label and memo. They are sealed, but with the seal key
+    in `server.conf`, which sits next to the database.
   - The manifest lists every planted file.
   - The hook config holds a salt and the fingerprints of every honey value, so it can test
     any candidate value.
@@ -189,3 +190,18 @@ thresholds without a changelog entry here.
     - The database matched 2, with API-key hashes stored as hex and sealed values stored as
       base64 text.
     - So the change has to cover the database too (§3).
+- 2026-12-12, the first CI run, still before the baseline:
+  - **macOS skipped silently.** Its grep is BSD grep, and the harness skipped without GNU
+    grep, which `require` mode should have refused. CI now installs GNU grep (`ggrep`), and
+    `require` fails without it.
+  - **The Windows runner has no `unzip`,** so gitleaks wasn't installed. Python extracts it
+    now.
+  - **The base64 grep matched the test's own temp paths** on Linux, such as
+    `/tmp/TestOwnStateContentHunts…/001/home/…`. Those are 40-character runs of letters,
+    digits and slashes; a real home such as `/home/alice/.snare/` isn't, because the dot
+    breaks the run. The harness now uses a short temp root. The grep is unchanged. Its
+    limit, that it matches any long path without dots, goes in the Results.
+  - The report now names the gitleaks rule and the TruffleHog detector behind each finding
+    in Snare's files.
+  - **The ordinary `go` job** ran the harness and failed H1, which only the change can meet.
+    The harness is now opt-in (`SNARE_HUNT=1`), and the `own-state` job sets it.

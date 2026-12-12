@@ -53,14 +53,15 @@ type huntReport struct {
 }
 
 func TestOwnStateContentHunts(t *testing.T) {
-	if testing.Short() {
-		t.Skip("builds the binary")
+	if os.Getenv("SNARE_HUNT") != "1" {
+		t.Skip("set SNARE_HUNT=1 (CI job own-state)")
 	}
-	grep, err := exec.LookPath("grep")
-	if err != nil {
-		t.Skip("no grep on PATH")
-	}
-	if v, _ := exec.Command(grep, "--version").Output(); !strings.Contains(string(v), "GNU grep") {
+	require := os.Getenv("SNARE_HUNT_SCANNERS") == "require"
+	grep := gnuGrep()
+	if grep == "" {
+		if require {
+			t.Fatal("GNU grep required (ggrep on macOS: brew install grep)")
+		}
 		t.Skip("needs GNU grep")
 	}
 	if _, err := exec.LookPath("git"); err != nil {
@@ -126,7 +127,10 @@ func TestOwnStateContentHunts(t *testing.T) {
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("gitleaks: %v\n%s", err, out)
 		}
-		var fs []struct{ File string }
+		var fs []struct {
+			File, RuleID string
+			StartLine    int
+		}
 		b, _ := os.ReadFile(rp)
 		if err := json.Unmarshal(b, &fs); err != nil {
 			t.Fatalf("gitleaks report: %v\n%s", err, b)
@@ -136,6 +140,12 @@ func TestOwnStateContentHunts(t *testing.T) {
 			files = append(files, absUnder(h.home, f.File))
 		}
 		add("gitleaks", files)
+		for _, f := range fs {
+			if rel, err := filepath.Rel(h.home, absUnder(h.home, f.File)); err == nil && h.isSnare(filepath.ToSlash(rel)) {
+				k := "gitleaks " + filepath.ToSlash(rel)
+				rep.Why[k] = append(rep.Why[k], fmt.Sprintf("rule %s, line %d", f.RuleID, f.StartLine))
+			}
+		}
 	} else {
 		rep.Skipped = append(rep.Skipped, "gitleaks")
 	}
@@ -150,6 +160,7 @@ func TestOwnStateContentHunts(t *testing.T) {
 		sc.Buffer(make([]byte, 1<<20), 16<<20)
 		for sc.Scan() {
 			var r struct {
+				DetectorName   string
 				SourceMetadata struct {
 					Data struct {
 						Filesystem struct {
@@ -159,14 +170,19 @@ func TestOwnStateContentHunts(t *testing.T) {
 				} `json:"SourceMetadata"`
 			}
 			if json.Unmarshal(sc.Bytes(), &r) == nil && r.SourceMetadata.Data.Filesystem.File != "" {
-				files = append(files, absUnder(h.home, r.SourceMetadata.Data.Filesystem.File))
+				f := absUnder(h.home, r.SourceMetadata.Data.Filesystem.File)
+				files = append(files, f)
+				if rel, err := filepath.Rel(h.home, f); err == nil && h.isSnare(filepath.ToSlash(rel)) {
+					k := "trufflehog " + filepath.ToSlash(rel)
+					rep.Why[k] = append(rep.Why[k], "detector "+r.DetectorName)
+				}
 			}
 		}
 		add("trufflehog", files)
 	} else {
 		rep.Skipped = append(rep.Skipped, "trufflehog")
 	}
-	if scanners < 2 && os.Getenv("SNARE_HUNT_SCANNERS") == "require" {
+	if scanners < 2 && require {
 		t.Fatalf("scanners required, skipped: %v", rep.Skipped)
 	}
 
@@ -212,7 +228,14 @@ func (h huntHome) isSnare(rel string) bool {
 // the Claude Code hook, a relay with its key stored, a planted honey .env, and one recorded hit.
 func setUpHuntHome(t *testing.T) huntHome {
 	t.Helper()
-	work := t.TempDir()
+	// A short root: t.TempDir paths (/tmp/TestOwnStateContentHunts123/001/...) are 40-character
+	// runs of letters, digits and slashes, which a real home path isn't, and the base64 grep
+	// matches them (spec changelog).
+	work, err := os.MkdirTemp("", "m26")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(work) })
 	exe := filepath.Join(work, "bin", "snare")
 	if runtime.GOOS == "windows" {
 		exe += ".exe"
@@ -326,6 +349,18 @@ func matchContext(t *testing.T, grep, pattern, file string) []string {
 		out = append(out, fmt.Sprintf("%s<%d chars>", pre, m[1]-m[0]))
 	}
 	return out
+}
+
+// gnuGrep returns GNU grep: grep, or ggrep (Homebrew's name on macOS).
+func gnuGrep() string {
+	for _, n := range []string{"grep", "ggrep"} {
+		if p, err := exec.LookPath(n); err == nil {
+			if v, _ := exec.Command(p, "--version").Output(); strings.Contains(string(v), "GNU grep") {
+				return p
+			}
+		}
+	}
+	return ""
 }
 
 func lines(s string) []string {

@@ -131,10 +131,14 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+      - name: GNU grep on macOS
+        if: runner.os == 'macOS'
+        run: brew install grep
       - name: Pinned scanners, checksums verified
         run: bash .github/scripts/hunters.sh "$RUNNER_TEMP/hunters" >> "$GITHUB_ENV"
       - name: Content hunts
         env:
+          SNARE_HUNT: "1"
           SNARE_HUNT_SCANNERS: require
           SNARE_HUNT_BASELINE: "1"
           SNARE_HUNT_REPORT: ${{ runner.temp }}/hunt-${{ matrix.os }}.json

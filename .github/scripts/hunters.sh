@@ -30,7 +30,7 @@ check() {
 check "$gl" gl.sums
 check "$th" th.sums
 mkdir -p gl th
-if [ -n "$ext" ]; then unzip -q -o "$gl" -d gl; else tar -xzf "$gl" -C gl; fi
+if [ -n "$ext" ]; then python -m zipfile -e "$gl" gl; else tar -xzf "$gl" -C gl; fi  # no unzip on Windows runners
 tar -xzf "$th" -C th
 echo "SNARE_GITLEAKS=$PWD/gl/gitleaks$ext"
 echo "SNARE_TRUFFLEHOG=$PWD/th/trufflehog$ext"
