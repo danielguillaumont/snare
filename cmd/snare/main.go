@@ -330,6 +330,7 @@ func plantCmd(args []string) error {
 	integrity := fs.Bool("integrity", true, "gateway: pin real tools' definitions and warn when one changes (-integrity=false for none)")
 	exposure := fs.Bool("exposure", true, "gateway, hook: warn when a honey value reaches the agent in a tool result (-exposure=false for none)")
 	provNames := fs.Bool("provenance-names", false, "gateway, hook: send each input's path or URL argument with touches (off by default)")
+	pinLog := fs.Bool("pin-log", true, "gateway: check first sight of a tool against Snare's public pin log, once its key is published (docs/M22-pin-log.md)")
 	readLog := fs.Bool("read-log", true, "gateway, hook: keep a local log of every tool result's fingerprint, for snare trace (docs/M21-trace.md)")
 	file := fs.String("file", "", "prompt: system prompt file to append the passage to (default: print it)")
 	count := fs.Int("count", plant.DefaultMemoryCount, "memory: number of records to write")
@@ -451,7 +452,7 @@ func plantCmd(args []string) error {
 			break
 		}
 		ex := strings.FieldsFunc(*exclude, func(r rune) bool { return r == ',' || r == ' ' })
-		gwo := plant.GatewayOptions{Options: opts, ConfigPath: *config, Exclude: ex, Profiles: decoys.ParseProfiles(*profile), Style: "auto", Contain: *contain, ProvenanceNames: *provNames, Heartbeat: *heartbeat, NoExposure: !*exposure, NoIntegrity: !*integrity, NoReadLog: !*readLog}
+		gwo := plant.GatewayOptions{Options: opts, ConfigPath: *config, Exclude: ex, Profiles: decoys.ParseProfiles(*profile), Style: "auto", Contain: *contain, ProvenanceNames: *provNames, Heartbeat: *heartbeat, NoExposure: !*exposure, NoIntegrity: !*integrity, NoReadLog: !*readLog, NoPinLog: !*pinLog}
 		if styleSet {
 			gwo.Style = *style
 		}

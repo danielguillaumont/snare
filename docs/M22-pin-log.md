@@ -53,13 +53,18 @@ each published version:
   2. starts it with `npx -y pkg@version` or `uvx pkg==version`;
   3. runs the MCP `initialize` handshake, then `tools/list` across every page;
   4. writes one observation per tool.
-- **Limits per server:** a 90-second timeout, and at most 500 tools of 64 KiB each. No model is
-  involved.
+- **Limits per server:** a 90-second timeout, at most 500 tools, and at most 4 MiB per
+  response line. No model is involved.
 - **`.github/workflows/pinlog.yml`,** two jobs:
-  - **`collect`** runs third-party code, so it is fenced. It has `permissions: {}`, no secrets,
-    an ephemeral runner, and only its output file leaves it, as an artifact.
-  - **`publish`** never runs a package. It reads that artifact as data: strict JSON, with
-    length and character limits on every field. It appends new entries, signs the checkpoint
+  - **`collect`** runs third-party code, so it is fenced: one job per package, a read-only
+    token without persisted credentials, no secrets, an ephemeral runner. Only its output file
+    leaves it, as an artifact.
+  - **`publish`** never runs a package. It reads each artifact as data: strict JSON, with
+    length and character limits on every field. Each artifact may speak only for its own
+    package, and only for a package on the curated list.
+  - **A server name belongs to the first package that reported it.** A later package
+    reporting the same `serverInfo.name` is refused at publish, and clients ignore such
+    entries even if a log contained them. It appends new entries, signs the checkpoint
     with the `PINLOG_SIGNING_KEY` secret, updates `runs.jsonl` and `stats.md`, and pushes to
     the `pinlog` branch. `pages.yml` then publishes that branch under `/pinlog/`.
 - **When it runs:**
@@ -118,7 +123,9 @@ what the log can actually speak to: a known server presenting an unpublished def
   all.
 - **Fingerprints are of `serverInfo.name`'s tools.** A malicious server can claim a known
   name; it then gets warnings, not trust, unless it serves the published definitions
-  verbatim, and then those are what the agent sees.
+  verbatim, and then those are what the agent sees. A malicious package on the list can't get
+  its definitions published under another package's name (§2.2), but it can misreport its
+  own.
 - **Freshness.** A release made after the last daily run is "unlisted" until the next run: a
   warning that clears itself.
 - **One signer.** The log is as trustworthy as the maintainer's key and the workflow that holds
@@ -146,8 +153,54 @@ what the log can actually speak to: a known server presenting an unpublished def
 
 ## Results
 
-To be filled in when built.
+**Built 2026-12-12, $0.**
+
+**Tests** (`go test ./internal/pinlog ./cmd/snare`):
+
+- Merkle roots match RFC 6962 for the empty tree and sizes 1–8.
+- Signed checkpoints verify. A wrong key, a tampered entry, a rewrite and a shrink are refused.
+- The collector, against a scripted MCP server, pages through `tools/list` and fingerprints
+  each tool. It records a server error, a bad tool name, and a hang (cut at the deadline).
+- Publishing refuses:
+  - a snapshot with bad fields, an unknown field, or control characters;
+  - an entry for another package, or a package not on the list;
+  - another signing key.
+
+  A curated package claiming another's server name gets its run recorded as refused.
+- `TestPinLogEndToEnd`, with a real Snare server, a planted gateway and a log served over
+  HTTP:
+  - published definitions are pinned silently, noted `listed`;
+  - a tampered `send_email` under the same server name gives exactly one `pinlog_signal`
+    warning, at stage `steered`;
+  - an unknown server gets no verdict and no warning;
+  - a log signed by another key is refused, and gives no warning.
+
+**First collection,** run [48935026636](https://github.com/danielguillaumont/snare/actions/runs/48935026636)
+on this PR, with no credentials:
+
+- 27 of 38 curated servers listed their tools: 71%, Wilson 95% CI 55–83%. That gives 392
+  tool definitions.
+- Of the 11 that didn't, 10 exited at start, most for want of an API key: Brave, GitLab,
+  Slack, Google Maps, Google Drive, EverArt, Sentry, Stripe, Supabase, HubSpot. That is the
+  limit in §3. The eleventh, `mcp-server-sqlite`, also exited at start, which is not yet
+  explained.
+- The exit criterion's first half, at least 25 servers, is met by this one run.
+
+**Not yet shown:**
+- **Churn over 4 weeks.** It needs the signing key set and the daily schedule publishing.
+- **A gateway against the published log.** Planting turns the check on only once
+  `pinlog.PublicKey` holds the published key.
 
 ## Changelog
 
 - 2026-12-12: design registered before implementation. §2.5 records one change from the plan.
+- 2026-12-12, during the build:
+  - **Collection:** one job per package instead of one job for all. Each snapshot may then
+    speak only for its own package.
+  - **Server names:** each belongs to the first package that reported it (§2.2, §3). Without
+    this, a listed package could have had definitions published under a popular server's
+    name.
+  - **Collector tests:** they use a scripted MCP server built into the test binary, not
+    `decoy-mcp` as §4 said. It covers paging and failures that `decoy-mcp` can't produce.
+  - **Size limit:** the per-server limit is described as built (4 MiB per line), not
+    64 KiB per tool.
