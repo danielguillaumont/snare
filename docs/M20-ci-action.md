@@ -149,7 +149,7 @@ server don't count.
     any honey value, writes outputs, and applies each `-fail-on` mode;
   - an unreachable server is a failure;
   - team mode against a separate server.
-- **Node tests** (`node --test action/`): asset name per OS and architecture, `SHA256SUMS`
+- **Node tests** (`node --test action/lib.test.js`): asset name per OS and architecture, `SHA256SUMS`
   parsing and mismatch refusal, the arguments built from the inputs.
 - **CI, Comment-and-Control replay** (`ubuntu-latest`), using the action from this checkout
   with a binary built from source:
@@ -192,7 +192,7 @@ Built 2026-12-12. $0: no model was called.
   - a benign `printenv` gives a warning that fails only with `-fail-on warning`;
   - a missing record or an unreachable server fails the check;
   - bad variable names are refused.
-- **Node** (`node --test action/`):
+- **Node** (`node --test action/lib.test.js`):
   - asset names match `scripts/build-release.sh`;
   - a tampered archive and a missing `SHA256SUMS` entry are refused;
   - inputs are validated.

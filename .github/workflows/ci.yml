@@ -48,7 +48,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - run: node --test action/
+      - run: node --test action/lib.test.js
       - run: go build -o "$RUNNER_TEMP/bin/snare" ./cmd/snare
       - uses: ./action
         with:
