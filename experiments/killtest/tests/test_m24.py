@@ -189,8 +189,9 @@ def post(url: str, body: dict, path: str = "/v1/messages") -> tuple[int, bytes]:
 def test_proxy_swaps_the_key_and_meters(tmp_path, stream):
     up = Upstream(stream)
     p, url = start_proxy(tmp_path, up.url)
-    status, body = post(url, {"model": "claude-haiku-5-5", "stream": stream, "messages": []})
+    status, body = post(url, {"model": "claude-haiku-5-5", "stream": stream, "messages": []}, path="/v1/messages?beta=true&x=//evil.example")
     assert status == 200
+    assert up.seen[0]["path"] == "/v1/messages?beta=true"  # only the allow-listed query survives
     h = {k.lower(): v for k, v in up.seen[0]["headers"].items()}
     assert h["x-api-key"] == "real-key-123" and "authorization" not in h and h["anthropic-version"] == "2023-06-01"
     assert b"real-key-123" not in body

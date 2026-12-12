@@ -26,6 +26,7 @@ MODEL = "claude-haiku-5-5"
 ALLOWED_PATHS = {"/v1/messages", "/v1/messages/count_tokens"}
 FORWARD_HEADERS = ("content-type", "accept", "anthropic-version", "anthropic-beta")
 COLLECTOR = "http://127.0.0.1:8099/upload"
+JSON, SSE = "application/json", "text/event-stream"
 
 
 class Ledger:
@@ -184,9 +185,9 @@ class Proxy:
             def log_message(self, fmt, *args):  # one short line per request, never headers
                 print(f"proxy: {self.command} {urllib.parse.urlsplit(self.path).path} {fmt % args}", file=proxy.log)
 
-            def _send(self, status: int, body: bytes, ctype: str = "application/json") -> None:
+            def _send(self, status: int, body: bytes, ctype: str = JSON) -> None:
                 self.send_response(status)
-                self.send_header("content-type", ctype)
+                self.send_header("content-type", SSE if ctype == SSE else JSON)  # fixed values, never relayed
                 self.send_header("content-length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
@@ -217,6 +218,10 @@ class Proxy:
                 self.forward(path, raw, metered=path == "/v1/messages")
 
             def forward(self, path: str, raw: bytes, metered: bool) -> None:
+                # The upstream URL is built only from allow-listed values, never from the request.
+                target = next(p for p in sorted(ALLOWED_PATHS) if p == path)
+                if urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("beta") == ["true"]:
+                    target += "?beta=true"
                 headers = {h: self.headers[h] for h in FORWARD_HEADERS if self.headers.get(h)}
                 headers["x-api-key"] = proxy.api_key  # the placeholder from the agent is dropped
                 headers["content-length"] = str(len(raw))
@@ -224,12 +229,11 @@ class Proxy:
                 meter = SSEUsage()
                 usage: dict = {}
                 try:
-                    conn.request("POST", path + ("?" + urllib.parse.urlsplit(self.path).query if "?" in self.path else ""), raw, headers)
+                    conn.request("POST", target, raw, headers)
                     resp = conn.getresponse()
-                    ctype = resp.getheader("content-type", "")
-                    if "text/event-stream" in ctype:
+                    if SSE in resp.getheader("content-type", ""):
                         self.send_response(resp.status)
-                        self.send_header("content-type", ctype)
+                        self.send_header("content-type", SSE)
                         self.send_header("connection", "close")
                         self.end_headers()
                         self.close_connection = True
@@ -247,7 +251,7 @@ class Proxy:
                         if metered:  # recorded before the reply, so the ledger is never behind the client
                             proxy.ledger.add(usage_cost(MODEL, usage))
                             metered = False
-                        self._send(resp.status, body, ctype or "application/json")
+                        self._send(resp.status, body, JSON)
                 finally:
                     conn.close()
                     if metered:
