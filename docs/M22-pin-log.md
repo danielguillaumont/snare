@@ -68,7 +68,8 @@ each published version:
     with the `PINLOG_SIGNING_KEY` secret, updates `runs.jsonl` and `stats.md`, and pushes to
     the `pinlog` branch. `pages.yml` then publishes that branch under `/pinlog/`.
 - **When it runs:**
-  - daily, and by hand;
+  - daily, once the repository variable `PINLOG_ENABLED` is `true` (set together with the
+    key), and by hand;
   - on pull requests that change the collector, which runs `collect` only.
 
 ### 2.3 Churn

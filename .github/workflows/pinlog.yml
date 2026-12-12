@@ -2,7 +2,10 @@
 # append what's new to a signed, append-only log, publish it with Pages.
 #
 # The collect jobs run third-party packages. Each runs one package, holds no secret and no
-# write token, and hands back only a JSON file. The publish job never runs a package; it
+# write token, and hands back only a JSON file.
+#
+# Scheduled runs happen only once the repository variable PINLOG_ENABLED is "true", which is
+# set together with the PINLOG_SIGNING_KEY secret. The publish job never runs a package; it
 # reads those files as untrusted data and accepts from each only entries for its package.
 name: pinlog
 
@@ -21,6 +24,7 @@ concurrency:
 
 jobs:
   plan:
+    if: ${{ github.event_name != 'schedule' || vars.PINLOG_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
