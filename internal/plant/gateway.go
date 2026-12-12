@@ -47,6 +47,21 @@ type GatewayOptions struct {
 	NoExposure bool
 	// NoIntegrity turns off tool-definition pinning (docs/M17-tool-integrity.md).
 	NoIntegrity bool
+	// NoReadLog turns off the local read log (docs/M21-trace.md §2.1).
+	NoReadLog bool
+}
+
+// provenance is a planted config's provenance section: names as asked, and a read log
+// beside the config unless turned off. Nil when both are off.
+func provenance(config string, names, noReadLog bool) *gateway.Provenance {
+	p := &gateway.Provenance{Names: names}
+	if !noReadLog {
+		p.ReadLog = gateway.ReadLogPath(absOr(config))
+	}
+	if !p.Names && p.ReadLog == "" {
+		return nil
+	}
+	return p
 }
 
 // Gateway mints one decoy token per catalog decoy, fetches fingerprints of every tripwire in
@@ -67,9 +82,7 @@ func Gateway(c GatewayClient, o GatewayOptions) ([]Entry, string, error) {
 		o.Style = "auto"
 	}
 	cfg := gateway.Config{Style: o.Style, Seed: o.Seed, Decoys: map[string]string{}, Names: o.Overrides}
-	if o.ProvenanceNames {
-		cfg.Provenance = &gateway.Provenance{Names: true}
-	}
+	cfg.Provenance = provenance(o.ConfigPath, o.ProvenanceNames, o.NoReadLog)
 	if o.Contain != "" {
 		cfg.Contain = &gateway.Contain{At: o.Contain}
 		if err := cfg.Validate(); err != nil && err.Error() != "callback_url is required" {

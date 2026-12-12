@@ -161,6 +161,7 @@ type Gateway struct {
 	persisted bool
 	calls     map[string]callInfo // forwarded real tool calls awaiting a result (M9)
 	ledger    []input             // the last results, oldest first (M9)
+	readLog   *readLogWriter      // M21; nil when off
 	now       func() time.Time    // tests
 
 	outMu sync.Mutex // serializes writes to the client
@@ -195,6 +196,10 @@ func (g *Gateway) init() {
 // When the client closes its input, the server's input is closed.
 func (g *Gateway) Run(ctx context.Context, clientIn io.Reader, clientOut io.Writer, serverIn io.WriteCloser, serverOut io.Reader) error {
 	g.init()
+	if p := g.Cfg.Provenance; p != nil && p.ReadLog != "" {
+		g.readLog = newReadLogWriter(p.ReadLog)
+		defer g.readLog.Close()
+	}
 	stop := make(chan struct{})
 	if hb := g.Cfg.Heartbeat; hb != nil {
 		if every, err := hb.interval(); err == nil {

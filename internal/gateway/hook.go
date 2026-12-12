@@ -229,8 +229,27 @@ func (h *Hook) post(ctx context.Context, p hookPayload) {
 		}
 	}
 	ent := hookInput{Tool: tool, FP: InputFingerprint(text), N: utf8.RuneCountInString(text), At: h.now()}
-	if pv := h.Cfg.Provenance; pv != nil && pv.Names {
-		ent.Src = hookSourceName(p.Input)
+	if pv := h.Cfg.Provenance; pv != nil {
+		src := hookSourceName(p.Input)
+		if pv.Names {
+			ent.Src = src
+		}
+		if pv.ReadLog != "" {
+			e := ReadEntry{At: ent.At.UTC(), Session: sid, Tool: tool, FP: ent.FP, N: ent.N, Src: src}
+			if !locked { // the state won't be saved: write this one now
+				_ = AppendRead(pv.ReadLog, e)
+			} else {
+				st.Reads = append(st.Reads, e)
+				if len(st.Reads) >= readFlushN || h.now().Sub(st.Reads[0].At) >= readFlushAge {
+					if appendReads(pv.ReadLog, st.Reads) == nil {
+						st.Reads = nil
+					}
+				}
+				if n := len(st.Reads); n > readMaxHeld {
+					st.Reads = st.Reads[n-readMaxHeld:]
+				}
+			}
+		}
 	}
 	sess.Ledger = append(sess.Ledger, ent)
 	if len(sess.Ledger) > ledgerSize {
@@ -366,6 +385,10 @@ func hookSourceName(input json.RawMessage) string {
 			return sanitizeSource(s)
 		}
 	}
+	var cmd string
+	if json.Unmarshal(m["command"], &cmd) == nil {
+		return GitHubSource(cmd) // a shell command names nothing else
+	}
 	return sourceName(input)
 }
 
@@ -401,6 +424,8 @@ func (s *hookSessionState) exposed(tool string) bool {
 
 type hookState struct {
 	Sessions map[string]*hookSessionState `json:"sessions"`
+	// Reads waiting to be moved to the read log (docs/M21-trace.md §2.1).
+	Reads []ReadEntry `json:"reads,omitempty"`
 }
 
 func (st *hookState) session(id string) *hookSessionState {

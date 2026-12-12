@@ -96,6 +96,9 @@ The gateway runs on the agent's machine, in the path of every tool call
 | The exposure scan leaks what the agent read (M16) | Results are scanned in memory. The callback carries the tool, the session and the ledger, never the matched value or the text | `TestHoneyInResultWarnsOncePerTool` |
 | A long session floods the record with warnings (M16, M17) | At most one warning per tool per session for each kind | `TestHoneyInResultWarnsOncePerTool`, `TestPinsOnFirstSightAndWarnsOnChange` |
 | The pin file leaks tool descriptions (M17) | It holds SHA-256 fingerprints only, mode 0600 | `TestPinsOnFirstSightAndWarnsOnChange` |
+| The read log leaks what agents read (M21) | Fingerprints, lengths, tools, sessions and source names (paths, URLs, `github:issue/N`), never content. It stays on the machine (mode 0600, at most 16 MiB) and is never sent to the server. `-read-log=false` turns it off | `TestHookWritesTheReadLog`, `TestAppendReadRotates` |
+| A trace report leaks a honey value (M21) | Quoted spans are redacted by salted fingerprint match before printing. Without the fingerprints (no admin key) the span text is withheld, not printed | `TestTraceFetchesGitHubAndRedacts` |
+| Quarantine on a guess deletes or hides a clean input (M21) | It needs a located input with an instruction-like span and a typed `yes`. Files are renamed, never deleted, and issues are labelled, never closed | `TestQuarantine` |
 | A fresh session id per touch, to split incidents and keep every alert High (M7) | Severity also counts the same source's touches in the hour before, as before M7. A forged session can split the incident list, never lower severity | `TestForgedSessionsCannotHideCorrelation` |
 
 Decoy tokens are in `gw.json`, as they are in the `decoy-mcp` config. An agent that can read

@@ -24,6 +24,8 @@ type HookOptions struct {
 	ProvenanceNames bool
 	// NoExposure turns off the early-warning read (M16).
 	NoExposure bool
+	// NoReadLog turns off the local read log (docs/M21-trace.md §2.1).
+	NoReadLog bool
 }
 
 // Hook mints a hook config's tokens (an exposure_signal token and a heartbeat token), fetches
@@ -45,9 +47,7 @@ func Hook(c GatewayClient, o HookOptions) ([]Entry, error) {
 	if o.Contain {
 		cfg.Contain = &gateway.Contain{At: "exfiltration"}
 	}
-	if o.ProvenanceNames {
-		cfg.Provenance = &gateway.Provenance{Names: true}
-	}
+	cfg.Provenance = provenance(o.ConfigPath, o.ProvenanceNames, o.NoReadLog)
 	var entries []Entry
 	label := "hook heartbeat: " + base
 	r, err := mt.Mint(store.KindHeartbeat, label, "planted by snare plant hook; its touches prove the agent's machine can reach Snare and never alert")
