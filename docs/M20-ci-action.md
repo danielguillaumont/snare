@@ -224,3 +224,7 @@ Built 2026-12-12. $0: no model was called.
 - 2026-12-12: design registered before implementation.
 - 2026-12-12: built. `ci start` defaults to logged notifications (`SNARE_NOTIFY=log`), since a
   runner has no desktop. A `check` step leaves a marker so the post step doesn't run it twice.
+- 2026-12-12: the first real download (v0.10.0) failed to extract on Windows. A GNU tar earlier
+  on PATH took `C:` for a remote host. The action now uses Windows' own `tar.exe`, and CI
+  downloads, verifies and runs the real release on Linux, macOS and Windows
+  (`action-download`). The action as tagged in v0.10.0 has this bug on Windows runners only.
