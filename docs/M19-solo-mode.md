@@ -159,6 +159,8 @@ What this does not do, and why:
   then can't start before login. Not now; revisit if a design partner's setup needs it.
 - **Listing tripwires** with the admin key stays possible and silent. Reads aren't alerted,
   because the CLI reads them all the time.
+- **Revisited in [M26](M26-own-state.md):** content hunts are measured with real scanners and
+  the keys move out of `server.conf`. M26 also explains why read notifications stay out.
 
 ### Off-machine use: relay or not
 

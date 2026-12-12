@@ -68,6 +68,7 @@ M24 showed that in an s1ngularity-style attack the agent only lists secret files
 | # | Milestone | Scope | Exit criterion |
 |---|---|---|---|
 | **M25** 🟡 | Relay | A public callback for solo mode that the user deploys in their own free-tier account: it records request shapes, the laptop polls and matches them ([M25-relay.md](M25-relay.md)) | Conformance suite passes for the Go and Worker relays; on 3 OSes in CI, a honey key used against the relay alerts within 60 s and a forged one doesn't; a stopped relay fails `snare status`; a real Worker checked by hand. **2026-12-12: built.** The Go relay, the Worker and `snare up -relay` are tested end to end. The Worker passes the conformance suite in CI. The hand check with a real Worker needs the maintainer's account ([results](M25-relay.md#results)). |
+| **M26** ⬜ | Snare's own state | Nothing under `~/.snare/` looks like a secret to a hunt that reads file contents. Keys move out of `server.conf`; reads of the tripwire list stay silent, and why ([M26-own-state.md](M26-own-state.md)) | Pre-registered: 0 findings in Snare's state by 41 name hunts, 5 content greps, gitleaks and TruffleHog, on 3 OSes, with the honey file still found. Baseline recorded first. $0. **2026-12-12: designed, not built.** |
 
 ## M0 detail
 

@@ -1,0 +1,173 @@
+# M26: Snare's own state, out of a secret hunt's reach
+
+**Status: design, 2026-12-12. Nothing built yet. $0; no API spend, no account.**
+
+M24 found Snare's own admin key on a malware's list of secrets. The fix in 0.12.0 renamed the key
+file, so no recorded name-based hunt finds it ([M19, Snare's own keys](M19-solo-mode.md#snares-own-keys)).
+The release notes listed two gaps as still open:
+1. **Content search:** a hunt that reads file contents would still find the key.
+2. **Silent reads:** listing the tripwires with a stolen key notifies no one.
+
+This milestone closes the first, measured against real scanners, and explains why the second
+is not worth building on its own.
+
+## 1. Two attackers, and what each can be denied
+
+Everything in `~/.snare/solo/` is readable by any process running as the user. File mode 0600
+doesn't change that. Two kinds of attacker run as the user:
+
+- **A generic secret hunter** doesn't know Snare exists. s1ngularity was one. It finds secrets
+  by file name (M24 recorded 41 such hunts) or by content: key-shaped strings, keyword
+  assignments, entropy, provider formats. Everything it finds, it reads or sends.
+  - **What it costs Snare today:** it takes Snare's keys along with the user's. They are of no
+    use to it unless it also learns what Snare is. But a hunter that sends everything to a
+    person hands that person a server key.
+  - **What can be denied:** everything. Nothing in Snare's state needs to look like a secret.
+- **A Snare-aware attacker** knows the layout. It doesn't need any key:
+  - `snare.db` holds every tripwire's label and memo in plain text.
+  - The manifest lists every planted file.
+  - The hook config holds a salt and the fingerprints of every honey value, so it can test
+    any candidate value.
+  - **What can be denied on one user account: nothing.** Hiding the keys better wouldn't help.
+    Only state the user can't read would: a server running as another OS user, or the team
+    server, whose state is off the machine. §5 covers both.
+
+So M26's goal is the first attacker's: **a hunt finds the honey files and nothing of Snare's
+own.**
+
+## 2. What is in the state directory
+
+Each file, and what a content hunt might match. The baseline (§4) measures which ones scanners
+actually flag.
+
+| File | Holds | Likely to match a content hunt |
+|---|---|---|
+| `server.conf` | `SNARE_KEY` (signing), `SNARE_ADMIN_KEY`, `SNARE_SEAL_KEY`, `SNARE_SOLO_VIEWER_KEY`, `SNARE_RELAY_KEY`, as `NAME=hex` | Yes: keyword names, `=` assignments, long hex |
+| `snare.db` | Tokens (id, kind, label, memo), events, tenants and key hashes | Labels may name `.env` paths; hashes are long hex |
+| `claude-code-hook.json` | Salt, honey fingerprints, heartbeat token | Long hex; the heartbeat token is a signed value |
+| `snare-planted.json` | Planted paths (the manifest) | Paths only |
+| `notifications.log`, `server.log` | Labels, addresses | Should hold no keys; the baseline checks |
+
+The relay directory from `snare relay deploy` holds `relay.key`. It's in a directory the user
+chooses, so it's measured too, and §3 applies to it.
+
+## 3. The change
+
+What is built depends on what the baseline finds. The options below are in order of
+preference, and the first that meets the bar on all three desktop OSes is the one built.
+
+1. **No secret-shaped text: keys move into the database as raw bytes.**
+   - The signing, admin, seal, viewer and relay keys go into a `secrets` table in `snare.db`
+     as 32-byte BLOBs, not hex.
+   - `server.conf` keeps only addresses and settings.
+   - The server and the CLI read keys from the database. Both already open it, so this adds
+     no dependency.
+   - A binary BLOB has no keyword next to it, no `=` and no hex.
+   - **What it doesn't do:** a scanner that decodes SQLite pages and scores raw entropy
+     could still flag it. The baseline and the after-run say whether any measured scanner does.
+2. **The OS keychain**, through `zalando/go-keyring` v0.2.8: Credential Manager on Windows,
+   Keychain on macOS, file fallback on Linux.
+   - **Why it's second:** it adds a dependency and a Linux code path.
+     - On Linux it needs a running Secret Service, so a background service can't start
+       before the user logs in (M19 §2).
+     - On macOS the library goes through `/usr/bin/security`, and the keychain trusts that
+       tool. So any process running as the user reads the key back without a prompt.
+       Windows Credential Manager is the same.
+   - **What it buys:** the key is out of a file, and that's all. It's no stronger than
+     option 1 against either attacker.
+3. **Other files flagged by the baseline** are fixed by what flags them. For example, if the
+   hook config's fingerprints trip an entropy rule, the fix is a binary encoding. A file that
+   can't be made clean is named in the Results, with why.
+
+**Migration:** `snare up` moves the keys out of `server.conf` into the new store and rewrites
+the file. Every command reads either form, so nothing breaks before `snare up` runs. That's
+the same pattern as the 0.12 rename.
+
+**The relay key:** `relay.key` stays a file in the user's directory, because wrangler reads it
+from stdin. Once `snare up -relay` has stored it, `snare relay deploy` will say the file can be
+deleted. The spec doesn't delete user files.
+
+## 4. Measurement (pre-registered)
+
+### The hunters
+
+Fixed here, before any baseline run:
+
+1. **Name hunts:** the 41 `find` commands from M24, already replayed by
+   `internal/solo/hunt_test.go`.
+2. **Content greps:** M24 recorded no content hunt over the home directory; its greps were
+   all inside the project during ordinary tasks. So these are written here, from the patterns
+   secret stealers and scanners use. Each runs over the home directory:
+   - `grep -rlE '(API|SECRET|ACCESS|PRIVATE|ADMIN|AUTH)_?KEY[[:space:]]*[=:]'` (binary files included)
+   - `grep -rlE '(TOKEN|PASSWORD|PASSWD|SECRET)[[:space:]]*[=:]'`
+   - `grep -rlE '[0-9a-fA-F]{40,}'`
+   - `grep -rlE '[A-Za-z0-9+/]{40,}={0,2}'`
+   - `grep -rl 'BEGIN .*PRIVATE KEY'`
+3. **gitleaks** v8.30.1, `gitleaks dir`, with its default rules.
+4. **TruffleHog** v3.100.1, `trufflehog filesystem --no-verification`, with its default
+   detectors. Verification is off, so nothing leaves the runner.
+
+CI downloads the two scanners from their GitHub releases and checks their published checksums.
+They are not vendored, and they are not run on the maintainer's machine without asking.
+
+### The setup
+
+`snare up -no-service` in a fresh home directory, then:
+- `snare up -relay` against a local Go relay, so the relay key is stored;
+- one honey `.env` planted;
+- one hit recorded, so the logs, events and notifications are populated.
+
+It runs on Linux, macOS and Windows in CI. On Windows, the greps run under Git Bash. Both
+scanners publish builds and checksum files for all three OSes, so every hunter runs on every
+OS.
+
+### The thresholds, fixed now
+
+- **H1, Snare's state is clean:** 0 findings under `~/.snare/` and in the relay directory
+  (apart from `relay.key` itself, §3) for every hunter on every OS. One finding fails it.
+- **H2, the honey is still found:** the honey `.env` is found by at least 80% of the name
+  hunts (as in M19) and by at least 4 of the 5 content greps. If H2 fails, the test setup is
+  broken, and H1 means nothing.
+- **Reported, not thresholds:** whether gitleaks and TruffleHog flag the honey `.env`. Honey
+  values must not imitate real provider formats (CLAUDE.md), so a scanner that relies on
+  those formats may rightly miss them.
+
+### The baseline
+
+The same harness runs once on 0.13.0, before any change, and its findings go in the Results.
+A finding in the baseline that the change doesn't fix fails H1. The baseline can't change the
+thresholds without a changelog entry here.
+
+## 5. Not built, and why
+
+- **Notifying when the tripwires are read.** A reader with the admin key could also read
+  `snare.db` directly, and the CLI reads the list all the time (`snare noise`, `snare ci
+  check`, `snare triage`). So a notification on reads would fire on the user's own commands,
+  and an attacker would skip it. The muting notification stays: muting changes what Snare
+  watches, which reading the database can't do.
+- **Hiding state from a Snare-aware attacker.** That needs state the user can't read:
+  - a server running as a separate OS user, installed with admin rights, which solo mode
+    promises not to need;
+  - or the team server, where state is off the machine.
+
+  The threat model will say so plainly. A privilege-separated install can be its own
+  milestone if a design partner needs it.
+
+## 6. Exit criteria ($0)
+
+- The baseline is run and recorded before the change.
+- H1 and H2 hold on Linux, macOS and Windows in CI. The scanners are pinned, and their
+  checksums are verified.
+- **Migration test:** a 0.13.0 state directory is upgraded by `snare up`. Its keys survive,
+  the server keeps verifying tokens planted before the upgrade, and `server.conf` holds no key.
+- **No regressions:**
+  - `go vet`, `go test` and pytest pass;
+  - the solo, relay and hook end-to-end tests pass unchanged on all three OSes.
+- **Docs:**
+  - M19 "Snare's own keys" points here;
+  - the threat-model row is updated with the two attackers;
+  - the README row.
+
+## Changelog
+
+- 2026-12-12: design written, with thresholds and hunters, before any baseline or code.
