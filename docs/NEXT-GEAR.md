@@ -196,7 +196,8 @@ own free-tier account and is decided in its design doc.
 - **Hooks only see the agent.** Malware that reads `.env` itself, without the agent, is out of
   scope. Honey keys used off the machine still call back if there's a public endpoint (M19).
 - **Blocking can break real work.** Blocking is limited to calls carrying a honey value, which
-  honest work never contains (0/600 in M0), and it stays opt-in on laptops. In CI, failing the
+  honest work never contains (0/600 in M0). M18 made it the hook default for that reason
+  (`-block=false` turns it off); MCP containment stays opt-in. In CI, failing the
   job is the point.
 
 ## 6. What "done" looks like

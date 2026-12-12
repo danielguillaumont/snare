@@ -97,6 +97,16 @@ go run ./cmd/snare demo     # starts Snare, plants 3 tripwires, sets two off, pr
 go test ./...               # includes end-to-end tests: plant -> touch -> alert, two-tenant isolation
 ```
 
+**On your own laptop, in one command.** `snare up` runs Snare as a background service on this
+machine:
+- it plants a honey `.env` in the current repository, kept out of git;
+- it adds the Claude Code hook and checks the alert path;
+- alerts become desktop notifications.
+
+`snare status` says what is armed and when each path was last verified, and `snare down` stops
+it ([M19](docs/M19-solo-mode.md)). Everything listens on `127.0.0.1`: it catches a hijacked
+agent on this machine, not a honey key used somewhere else.
+
 **On your own agent.** With a server running (`snare serve`) and `SNARE_ADMIN_URL` /
 `SNARE_ADMIN_KEY` set, `snare init` reads your MCP client config and prints a plan. `snare
 init -apply` then puts the chosen servers behind the gateway, checks the alert path with a
@@ -153,6 +163,7 @@ sha256sum -c SHA256SUMS --ignore-missing
 | M16 early warning: a honey value reaching the agent in a tool result is recorded as a warning that makes the next touch Critical | ✅ Pre-registered check passed: warned or caught 106/138 = 76.8% (CI 69.1–83.1%) vs 35.5% caught without it; 0/60 benign. Most of the gain is warnings, which don't page ([results](docs/results-m16.md)) |
 | M17 tool integrity: the gateway pins each real tool's definition and warns when one changes under the same name (rug pull / tool poisoning) | ✅ Built, $0 ([design and evidence](docs/M17-tool-integrity.md)) |
 | M18 agent hooks: `snare hook` covers Claude Code's built-in tools; a honey value in a tool input is blocked and alerts, a honey read is a warning; `snare init` installs it | ✅ Built, $0. A scripted s1ngularity-shaped session is warned, then blocked, as one Critical incident; benign sessions record nothing. 12–17 µs per check in process; a whole process takes 29–38 ms median on a Windows laptop, where an empty process takes 19 ms ([design and evidence](docs/M18-agent-hooks.md#results)) |
+| M19 solo mode: `snare up` / `status` / `down`, desktop notifications, no server to run | ✅ Built, $0. From a fresh home to armed and verified in one command, end to end in CI on Linux, macOS and Windows; a scripted hunt is blocked and notified. Real service registration is golden-tested, not yet run ([design and evidence](docs/M19-solo-mode.md#results)) |
 | M5 design partners | Not started |
 
 Full plan and exit criteria: [docs/ROADMAP.md](docs/ROADMAP.md).

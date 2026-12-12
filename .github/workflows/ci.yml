@@ -19,6 +19,22 @@ jobs:
       - run: go vet ./...
       - run: go test -race ./...
 
+  solo:
+    # docs/M19-solo-mode.md §4: snare up -> armed and verified -> a hunt is blocked and
+    # notified -> snare down -purge, with the real binary on each desktop OS.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go test -count=1 ./internal/solo ./internal/alert
+      - run: go test -count=1 -v -run "TestSoloEndToEnd|TestStatusNotVerified|TestHookEndToEnd|TestInitInstallsHook" ./cmd/snare
+
   cross:
     # Every release target must build on every PR, not first on release day.
     runs-on: ubuntu-latest

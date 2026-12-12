@@ -37,6 +37,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -53,6 +54,7 @@ import (
 	"github.com/danielguillaumont/snare/internal/mcp"
 	"github.com/danielguillaumont/snare/internal/plant"
 	"github.com/danielguillaumont/snare/internal/server"
+	"github.com/danielguillaumont/snare/internal/solo"
 	"github.com/danielguillaumont/snare/internal/store"
 )
 
@@ -68,7 +70,13 @@ func main() {
 	case "keygen":
 		err = keygen()
 	case "serve":
-		err = serve()
+		err = serve(os.Args[2:])
+	case "up":
+		err = upCmd(os.Args[2:])
+	case "status":
+		err = statusCmd(os.Args[2:])
+	case "down":
+		err = downCmd(os.Args[2:])
 	case "mint":
 		err = mint(os.Args[2:])
 	case "advise":
@@ -121,7 +129,10 @@ func usage() {
   snare init [-client F] [-servers a,b] [-dir D] [-profile P] [-apply] | -undo [-client F]
   snare demo [-http ADDR] [-admin ADDR] [-dashboard ADDR]
   snare keygen
-  snare serve
+  snare serve [-env FILE]
+  snare up [-repo DIR,...] [-no-service] [-ports N] [-public-url URL] [-home D] [-hooks=false]
+  snare status [-home D]
+  snare down [-purge] [-home D]
   snare mint -kind K -label L [-memo M]
   snare events [-token ID] [-status open|acknowledged|resolved|false_positive] [-limit N]
   snare incidents [-limit N] | -id N
@@ -170,15 +181,42 @@ func keygen() error {
 	return nil
 }
 
-func serve() error {
+func serve(args []string) error {
+	fs := flag.NewFlagSet("serve", flag.ExitOnError)
+	envFile := fs.String("env", "", "read SNARE_* settings from this file (snare up writes one); variables already set win")
+	_ = fs.Parse(args)
+	if *envFile != "" {
+		e, err := solo.LoadEnv(*envFile)
+		if err != nil {
+			return err
+		}
+		if err := e.Apply(); err != nil {
+			return err
+		}
+	}
 	cfg, err := server.FromEnv()
 	if err != nil {
 		return err
 	}
-	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	var logOut io.Writer = os.Stdout
+	if path := os.Getenv("SNARE_LOG"); path != "" {
+		f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		logOut = f
+	}
+	log := slog.New(slog.NewJSONHandler(logOut, nil))
 	s, err := server.Start(cfg, log)
 	if err != nil {
 		return err
+	}
+	if pid := os.Getenv("SNARE_PID_FILE"); pid != "" {
+		if err := solo.WritePID(pid); err != nil {
+			log.Error("pid file not written", "err", err)
+		}
+		defer os.Remove(pid)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -190,7 +228,15 @@ func serve() error {
 	return nil
 }
 
+// client is the admin API client for SNARE_ADMIN_URL and SNARE_ADMIN_KEY. With neither set, it
+// uses the solo server when snare up has set one up (docs/M19-solo-mode.md §2).
 func client() *admin.Client {
+	if os.Getenv("SNARE_ADMIN_URL") == "" && os.Getenv("SNARE_ADMIN_KEY") == "" {
+		if c, ok := soloClient(); ok {
+			c.Tenant = os.Getenv("SNARE_TENANT")
+			return c
+		}
+	}
 	u := os.Getenv("SNARE_ADMIN_URL")
 	if u == "" {
 		u = "http://127.0.0.1:8081"
