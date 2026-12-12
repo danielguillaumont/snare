@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -498,11 +499,13 @@ func absOr(p string) string {
 }
 
 // urlPathOf recovers the path the server puts before a token (SNARE_URL_PATH) from a mint
-// response, so the decoy server's callbacks match. Empty when the URL doesn't have that shape.
+// response, so the decoy server's callbacks match. It reads the minted URL's own path: with a
+// relay (docs/M25-relay.md) the callback URL is the local listener, not the URL's host. Empty
+// when the URL doesn't have that shape.
 func urlPathOf(r admin.MintResponse) string {
-	base := strings.TrimRight(r.CallbackURL, "/")
-	if base == "" || !strings.HasPrefix(r.URL, base) || !strings.HasSuffix(r.URL, r.Token) {
+	u, err := url.Parse(r.URL)
+	if err != nil || r.Token == "" || !strings.HasSuffix(u.Path, r.Token) {
 		return ""
 	}
-	return r.URL[len(base) : len(r.URL)-len(r.Token)]
+	return strings.TrimSuffix(u.Path, r.Token)
 }

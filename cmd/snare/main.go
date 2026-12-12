@@ -75,6 +75,8 @@ func main() {
 		err = upCmd(os.Args[2:])
 	case "status":
 		err = statusCmd(os.Args[2:])
+	case "relay":
+		err = relayCmd(os.Args[2:])
 	case "down":
 		err = downCmd(os.Args[2:])
 	case "ci":
@@ -138,7 +140,9 @@ func usage() {
   snare demo [-http ADDR] [-admin ADDR] [-dashboard ADDR]
   snare keygen
   snare serve [-env FILE]
-  snare up [-repo DIR,...] [-no-service] [-ports N] [-public-url URL] [-home D] [-hooks=false]
+  snare up [-repo DIR,...] [-no-service] [-ports N] [-public-url URL | -relay URL] [-home D] [-hooks=false]
+  snare relay deploy -name N [-dir D] | rotate [-dir D]
+  snare relay serve -url-path P -poll-path P [-addr A] [-db F] [-trust-proxy]   (key in SNARE_RELAY_KEY)
   snare status [-home D]
   snare down [-purge] [-home D]
   snare ci start [-dir D] [-workspace W] [-env-names A,B] [-claude-settings F|none] [-mcp-config F] [-server-url U]

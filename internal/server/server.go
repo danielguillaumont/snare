@@ -25,6 +25,7 @@ import (
 	"github.com/danielguillaumont/snare/internal/egress"
 	"github.com/danielguillaumont/snare/internal/listener"
 	"github.com/danielguillaumont/snare/internal/metrics"
+	"github.com/danielguillaumont/snare/internal/relay"
 	"github.com/danielguillaumont/snare/internal/seal"
 	"github.com/danielguillaumont/snare/internal/store"
 	"github.com/danielguillaumont/snare/internal/token"
@@ -73,6 +74,13 @@ type Config struct {
 	// (SNARE_NOTIFY_LOG).
 	Notify    string
 	NotifyLog string
+
+	// Relay (docs/M25-relay.md): RelayURL is the relay's origin plus its poll path, polled
+	// every RelayEvery (SNARE_RELAY_URL, SNARE_RELAY_KEY, SNARE_RELAY_POLL; default 20s).
+	// PublicURL is then the relay's origin, and Snare's own components call the local listener.
+	RelayURL   string
+	RelayKey   string
+	RelayEvery time.Duration
 
 	// Tests: a clock for the pipeline, API, dashboard and metrics, and a resolver for the
 	// DNS probe (it is given the started server, so it can dial its DNS listener).
@@ -148,6 +156,20 @@ func FromEnv() (Config, error) {
 	if c.Notify != "" && c.Notify != "desktop" && c.Notify != "log" {
 		return Config{}, fmt.Errorf("SNARE_NOTIFY=%q: want desktop, or log (record without showing)", c.Notify)
 	}
+	if c.RelayURL = os.Getenv("SNARE_RELAY_URL"); c.RelayURL != "" {
+		c.RelayKey = os.Getenv("SNARE_RELAY_KEY")
+		if len(c.RelayKey) < relay.MinKeyLen {
+			return Config{}, errors.New("SNARE_RELAY_URL needs SNARE_RELAY_KEY, at least 32 characters")
+		}
+		if _, err := relay.Origin(c.RelayURL); err != nil {
+			return Config{}, fmt.Errorf("SNARE_RELAY_URL: %w", err)
+		}
+		if v := os.Getenv("SNARE_RELAY_POLL"); v != "" {
+			if c.RelayEvery, err = time.ParseDuration(v); err != nil || c.RelayEvery < 50*time.Millisecond {
+				return Config{}, fmt.Errorf("SNARE_RELAY_POLL=%q: want a duration such as 20s", v)
+			}
+		}
+	}
 	c.SinkAllowPrivate = os.Getenv("SNARE_SINK_ALLOW_PRIVATE") == "1"
 	c.DashboardAddr = os.Getenv("SNARE_DASHBOARD_ADDR")
 	c.DashboardDev = os.Getenv("SNARE_DASHBOARD_DEV") == "1"
@@ -172,7 +194,8 @@ type Server struct {
 	httpSrv, adminSrv, dashSrv *http.Server
 	dnsUDP, dnsTCP             *dns.Server
 	retention                  *retention
-	probe                      *prober // heartbeat (M11); nil when off
+	probe                      *prober      // heartbeat (M11); nil when off
+	relayPoll                  *relayPoller // M25; nil without a relay
 
 	// Bound addresses, useful when configured with port 0.
 	HTTPAddr, AdminAddr, DNSAddr, DashboardAddr string
@@ -257,8 +280,9 @@ func Start(cfg Config, log *slog.Logger) (*Server, error) {
 		return cleanup(fmt.Errorf("http listen: %w", err))
 	}
 	s.HTTPAddr = httpLn.Addr().String()
+	httpListener := &listener.HTTP{Signer: signer, Recorder: pipe, Log: log, TrustProxy: cfg.TrustProxy}
 	s.httpSrv = &http.Server{
-		Handler:           &listener.HTTP{Signer: signer, Recorder: pipe, Log: log, TrustProxy: cfg.TrustProxy},
+		Handler:           httpListener,
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second,
 		MaxHeaderBytes: 16 << 10,
 	}
@@ -272,6 +296,16 @@ func Start(cfg Config, log *slog.Logger) (*Server, error) {
 	api := &admin.API{Key: cfg.AdminKey, Signer: signer, Store: st, PublicURL: cfg.PublicURL, URLPath: cfg.URLPath, Zone: cfg.Zone, Log: log,
 		Sealer: sealer, Egress: policy, Resolver: resolver, Metrics: reg, Wake: ob.Notify, Beats: beats, Now: cfg.now,
 		OnMute: onMute}
+	if cfg.RelayURL != "" {
+		every := cfg.RelayEvery
+		if every == 0 {
+			every = 20 * time.Second
+		}
+		origin, _ := relay.Origin(cfg.RelayURL)
+		api.Relay = &admin.RelayInfo{Host: strings.TrimPrefix(strings.TrimPrefix(origin, "https://"), "http://"), Every: every}
+		api.LocalCallbackURL = "http://" + s.HTTPAddr
+		s.relayPoll = startRelayPoller(relay.Client{URL: cfg.RelayURL, Key: cfg.RelayKey}, httpListener, st, every, log)
+	}
 	s.adminSrv = &http.Server{Handler: api.Handler(), ReadHeaderTimeout: 5 * time.Second}
 	go s.serveHTTP(s.adminSrv, adminLn, "admin")
 
@@ -383,6 +417,9 @@ func (s *Server) serveHTTP(srv *http.Server, ln net.Listener, name string) {
 func (s *Server) Shutdown(ctx context.Context) {
 	if s.probe != nil {
 		s.probe.close() // before the listeners and the store it probes
+	}
+	if s.relayPoll != nil {
+		s.relayPoll.close() // before the store it writes
 	}
 	for _, h := range []*http.Server{s.httpSrv, s.adminSrv, s.dashSrv} {
 		if h != nil {

@@ -88,6 +88,13 @@ func (c *Client) Incidents(limit int) ([]store.Incident, error) {
 
 // Incident returns one incident and its timeline.
 // Heartbeats returns the tenant's heartbeat channels (docs/M11-heartbeat.md).
+// Relay reports the server's relay, if it polls one (docs/M25-relay.md).
+func (c *Client) Relay() (RelayStatus, error) {
+	var out RelayStatus
+	err := c.do("GET", "/api/relay", nil, &out)
+	return out, err
+}
+
 func (c *Client) Heartbeats() ([]store.BeatState, error) {
 	var out []store.BeatState
 	err := c.do("GET", "/api/heartbeats", nil, &out)

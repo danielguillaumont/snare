@@ -286,6 +286,9 @@ func (s *Store) migrate() error {
 	if _, err := s.db.Exec(heartbeatSchema); err != nil {
 		return fmt.Errorf("store: heartbeat schema: %w", err)
 	}
+	if _, err := s.db.Exec(relaySchema); err != nil {
+		return fmt.Errorf("store: relay schema: %w", err)
+	}
 	if _, err := s.db.Exec(indexes); err != nil {
 		return fmt.Errorf("store: indexes: %w", err)
 	}

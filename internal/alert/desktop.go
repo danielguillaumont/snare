@@ -133,6 +133,9 @@ func NotificationText(a Alert) (title, body string) {
 	case "frozen":
 		b.WriteString("The agent is frozen until released. ")
 	}
+	if strings.Contains(a.Unmapped.Detail, " via=relay") { // docs/M25-relay.md §4
+		b.WriteString("The touch came from off this machine (" + a.SrcEndpoint.IP + "), through your relay. ")
+	}
 	if a.Unmapped.CriticalBecause != "" {
 		b.WriteString("Critical because " + a.Unmapped.CriticalBecause + ". ")
 	}

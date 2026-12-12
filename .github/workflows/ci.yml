@@ -115,6 +115,39 @@ jobs:
           console.log(v); if (v !== 'snare 0.12.0') process.exit(1) })
           .catch(e => { console.error(e.message); process.exit(1) })"
 
+  relay-worker:
+    # docs/M25-relay.md §7: the Cloudflare Worker passes the relay conformance suite under
+    # wrangler dev, locally on the runner: no Cloudflare account, nothing deployed.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Worker unit tests
+        run: node --test internal/relay/worker/core.test.mjs
+      - name: Write a Worker as a user would, with small caps
+        run: |
+          go run ./cmd/snare relay deploy -name orders-edge -dir "$RUNNER_TEMP/rw"
+          cd "$RUNNER_TEMP/rw"
+          printf 'MAX_PER_DAY = "5"\nMAX_STORED = "50"\n' > caps.txt
+          sed -i '/^\[vars\]$/r caps.txt' wrangler.toml
+          printf 'RELAY_KEY=%s\n' "$(cat relay.key)" > .dev.vars
+      - name: Conformance under wrangler dev
+        run: |
+          cd "$RUNNER_TEMP/rw"
+          npx --yes wrangler@4.173.1 dev --port 8787 --ip 127.0.0.1 > "$RUNNER_TEMP/wrangler.log" 2>&1 &
+          for i in $(seq 1 90); do curl -s -o /dev/null http://127.0.0.1:8787/ && break; sleep 2; done
+          cd "$GITHUB_WORKSPACE"
+          SNARE_RELAY_TARGET=http://127.0.0.1:8787 SNARE_RELAY_DIR="$RUNNER_TEMP/rw" \
+            go test -count=1 -v -run TestWorkerConformance ./internal/relay
+      - name: wrangler log
+        if: always()
+        run: cat "$RUNNER_TEMP/wrangler.log" || true
+
   cross:
     # Every release target must build on every PR, not first on release day.
     runs-on: ubuntu-latest

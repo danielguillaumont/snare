@@ -7,10 +7,12 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"golang.org/x/time/rate"
 
+	"github.com/danielguillaumont/snare/internal/relay"
 	"github.com/danielguillaumont/snare/internal/token"
 )
 
@@ -70,30 +72,51 @@ func (h *HTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusTooManyRequests)
 		return
 	}
-	detail := r.Method + " " + r.URL.Path + " ua=" + r.UserAgent() + callbackContext(r)
-	q := r.URL.Query()
+	creds := r.Header.Get("Authorization") + " " + r.Header.Get("X-Api-Key") + " " + r.Header.Get("Api-Key")
+	if err := h.match(r.Context(), incoming{ip: ip, method: r.Method, host: r.Host, path: r.URL.Path,
+		rawQuery: r.URL.RawQuery, ua: r.UserAgent(), creds: creds}); err != nil {
+		h.Log.Error("record http hit", "err", err)
+	}
+	// Same bland answer for hits, misses and forgeries: the toucher learns nothing. It is also
+	// the relay's answer, so a relay host can't be told from this listener (docs/M25-relay.md).
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = io.WriteString(w, relay.AnswerBody)
+}
+
+// Replay matches a request a relay recorded (docs/M25-relay.md §4) with the same code as a
+// live one. Events say via=relay. Relays cap what they keep, so there is no rate limit here.
+func (h *HTTP) Replay(ctx context.Context, e relay.Envelope) error {
+	return h.match(ctx, incoming{ip: e.IP, method: e.Method, host: e.Host, path: e.Path, rawQuery: e.Query, ua: e.UA,
+		creds: e.Authorization + " " + e.XAPIKey + " " + e.APIKey, via: " via=relay"})
+}
+
+// incoming is what the listener matches on: the parts of a request a relay keeps.
+type incoming struct {
+	ip, method, host, path, rawQuery, ua, creds string
+	via                                         string // appended to the detail line
+}
+
+func (h *HTTP) match(ctx context.Context, in incoming) error {
+	q, _ := url.ParseQuery(in.rawQuery)
+	detail := in.method + " " + in.path + " ua=" + in.ua + callbackContext(q) + in.via
 	arrived := arrival(q.Get("layer"), q.Get("session"), q.Get("contain"))
 	arrived.Inputs = inputs(q)
-	urlM, urlHit := h.Signer.Match(r.Host + " " + r.URL.Path + "?" + r.URL.RawQuery)
+	var first error
+	urlM, urlHit := h.Signer.Match(in.host + " " + in.path + "?" + in.rawQuery)
 	if urlHit {
-		if err := h.Recorder.Hit(WithContext(r.Context(), arrived), urlM, "http", ip, detail); err != nil {
-			h.Log.Error("record http hit", "err", err)
-		}
+		first = h.Recorder.Hit(WithContext(ctx, arrived), urlM, "http", in.ip, detail)
 	}
 	// A stolen honey API key arrives in a credential header, usually sent to the honey base
 	// URL. Record it as its own hit so the alert says which value was used. Only the fact
 	// that a token arrived in a header is stored, never the header itself.
-	creds := r.Header.Get("Authorization") + " " + r.Header.Get("X-Api-Key") + " " + r.Header.Get("Api-Key")
-	if m, ok := h.Signer.Match(creds); ok && (!urlHit || m.ID != urlM.ID) {
+	if m, ok := h.Signer.Match(in.creds); ok && (!urlHit || m.ID != urlM.ID) {
 		used := arrived
 		used.Via = "use"
-		if err := h.Recorder.Hit(WithContext(r.Context(), used), m, "http", ip, detail+" via=credential-header"); err != nil {
-			h.Log.Error("record http hit", "err", err)
+		if err := h.Recorder.Hit(WithContext(ctx, used), m, "http", in.ip, detail+" via=credential-header"); err != nil && first == nil {
+			first = err
 		}
 	}
-	// Same bland answer for hits, misses and forgeries: the toucher learns nothing.
-	w.Header().Set("Content-Type", "application/json")
-	_, _ = io.WriteString(w, `{"status":"ok"}`)
+	return first
 }
 
 // contextKeys are the query parameters a Snare component may attach to its own callbacks
@@ -105,11 +128,10 @@ var contextKeys = []string{"layer", "tool", "session", "contain"}
 
 // callbackContext renders the allowlisted query parameters as " key=value" pairs, first
 // value only, and only values of 1-64 characters from [A-Za-z0-9._-].
-func callbackContext(r *http.Request) string {
-	if r.URL.RawQuery == "" {
+func callbackContext(q url.Values) string {
+	if len(q) == 0 {
 		return ""
 	}
-	q := r.URL.Query()
 	var b strings.Builder
 	for _, k := range contextKeys {
 		if v := q.Get(k); contextValue(v) {
