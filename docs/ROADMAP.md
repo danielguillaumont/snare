@@ -47,6 +47,20 @@ Each row gets its own design doc before code.
 |---|---|---|---|
 | **M17** ✅ | Tool integrity | The gateway pins each real tool's definition (trust on first use) and records an `integrity_signal` warning when one changes under the same name ([M17-tool-integrity.md](M17-tool-integrity.md)) | A rug-pulled tool is on the record in the session that sees it, and a tripwire touch after it is Critical. **Built 2026-11-27**, $0. Tested end to end: a server rewrote a description between sessions and the second session's incident reads steered > recon. Benign change rates on real servers are not measured. |
 
+### Next gear: tripwires where agents actually run (M18–M24)
+
+Proposed 2026-12-11. Documented attacks on agents (s1ngularity, PromptPwnd, Comment and Control) went through built-in tools on laptops and CI runners, not through an MCP gateway. This phase takes the layers that work there, with no infrastructure. The reasoning, incidents and risks are in [NEXT-GEAR.md](NEXT-GEAR.md). Each row gets its own design doc before code. Planned model spend for the phase is ≤ $3.
+
+| # | Milestone | Scope | Exit criterion |
+|---|---|---|---|
+| M18 | Agent hooks | `snare hook` for agents' built-in tools (Claude Code first): honey values in tool inputs alert and can be blocked, honey reads are warnings; `snare init` installs the hooks | A scripted s1ngularity-shaped session is warned on the `.env` read and its exfiltration call is blocked; a benign session has no alert; under 20 ms per call. $0 |
+| M19 | Solo mode | `snare up`: local service, default plant, hooks, desktop notifications, `snare status` | One command from a fresh install to armed and verified on Windows, macOS and Linux (CI); a simulated hunt raises a desktop alert. $0 |
+| M20 | Snare for CI | GitHub Action: honey env vars and files, hooks or gateway around the agent step, job fails on alert, honey values blocked from outgoing GitHub API bodies | A scripted issue-injection fails the job before anything is posted; 0 trips on 20 benign agent jobs; Marketplace listing. ≤ $1 |
+| M21 | `snare trace` | From an incident to the poisoned input, the instruction span, every other session that read it, secrets to rotate, a report; opt-in quarantine | On the demo and the M20 test repo, names the input, finds a second session that read it, and writes the report. $0 |
+| M22 | Public pin log | Scheduled, sandboxed listing of popular public MCP servers into a signed append-only log; the gateway checks first sight against it | At least 25 servers for 4 weeks, churn published with denominators, gateway check tested end to end. $0 |
+| M23 | Dogfood and partners | M5 reworked: 30 days of solo mode on the maintainer's machine; partners via the launch post and the Action | Published 30-day noise report; at least one outside user for two weeks with written feedback. $0 |
+| M24 | Proof: s1ngularity in the lab | Pre-registered replay: a real coding CLI on Haiku, started as the malware did, in a sandbox planted by `snare up` | Pre-registered H1–H3 in [NEXT-GEAR.md](NEXT-GEAR.md#m24-proof-s1ngularity-in-the-lab), published either way. ≤ $2 |
+
 ## M0 detail
 
 1. Harness with scripted fake model, fully tested offline.
