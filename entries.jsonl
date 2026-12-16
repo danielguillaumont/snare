@@ -392,3 +392,5 @@
 {"server":"example-servers/puppeteer","package":"npm:@modelcontextprotocol/server-puppeteer","version":"2025.5.12","tool":"puppeteer_evaluate","fp":"ad1319891acd43ab7af01e30802f50d6009b274466bedf91be09fbf107d61ee3","first_seen":"2026-12-12"}
 {"server":"exa-search-server","package":"npm:exa-mcp-server","version":"3.5.2","tool":"web_search_exa","fp":"0cb0e9bddb9e3d582122d24b11f0492c5d21251b263c2201c9fc5e4b203df614","first_seen":"2026-12-13"}
 {"server":"exa-search-server","package":"npm:exa-mcp-server","version":"3.5.2","tool":"web_fetch_exa","fp":"044d0b579cd0d70c3138d45698317e71d99bee01969caa5cdcb843afe44c5f22","first_seen":"2026-12-13"}
+{"server":"Context7","package":"npm:@upstash/context7-mcp","version":"4.9.11","tool":"resolve-library-id","fp":"594ee2b693e77b48886519a393ff346eb6d172b6ba5cb5caa0c9ca340ecff954","first_seen":"2026-12-16"}
+{"server":"Context7","package":"npm:@upstash/context7-mcp","version":"4.9.11","tool":"query-docs","fp":"9efc071048944431264cab5c35f85d2f2afdb8e1068b7e4915269faf41422974","first_seen":"2026-12-16"}
