@@ -60,11 +60,13 @@ func TestHookSkippedChecksAreRecorded(t *testing.T) {
 
 func TestSkipLogIsBounded(t *testing.T) {
 	cfg, _, _ := hookFixture(t)
-	for i := 0; i < 5000; i++ {
+	defer func(old int64) { skipLogMax = old }(skipLogMax)
+	skipLogMax = 2 << 10 // about 13 lines of 150 bytes per file
+	for i := 0; i < 100; i++ {
 		RecordSkip(cfg.StateFile, strings.Repeat("r", 100))
 	}
 	n, _, err := ReadSkips(cfg.StateFile, time.Time{})
-	if err != nil || n == 0 || n > 4000 {
+	if err != nil || n == 0 || n > 40 {
 		t.Fatalf("n=%d err=%v", n, err)
 	}
 }

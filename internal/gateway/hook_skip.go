@@ -16,7 +16,7 @@ import (
 const MaxPayload = 16 << 20
 
 // skipLogMax bounds the skipped-checks log; past it the log starts again from one older copy.
-const skipLogMax = 128 << 10
+var skipLogMax int64 = 128 << 10
 
 // Skip is one check the hook didn't make, or made without seeing all of the input
 // (docs/M27-hardening.md §4). Hooks fail open on purpose (docs/M18-agent-hooks.md §2.2);
