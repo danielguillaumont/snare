@@ -358,4 +358,3 @@ func thousands(n int) string {
 	}
 	return s
 }
-

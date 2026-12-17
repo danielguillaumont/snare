@@ -1,0 +1,9 @@
+{
+  "hook_event_name": "PostToolUse",
+  "session_id": "5d1c8e2a-9b47-4f03-a6e1-7c2f0b9d3e84",
+  "timestamp": "2026-12-17T14:03:15.930Z",
+  "cwd": "/project",
+  "tool_name": "Bash",
+  "tool_input": { "command": "npm test", "description": "Run the tests" },
+  "tool_result": { "result_type": "success", "text_result_for_llm": "All tests passed" }
+}

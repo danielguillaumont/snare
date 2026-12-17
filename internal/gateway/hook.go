@@ -120,9 +120,9 @@ type Hook struct {
 	// SelfCheck marks snare up's own check of the installed hook: it doesn't count as the
 	// agent having run it (docs/M30-agents.md §6).
 	SelfCheck bool
-	HTTP *http.Client
-	Log  *slog.Logger
-	Now  func() time.Time
+	HTTP      *http.Client
+	Log       *slog.Logger
+	Now       func() time.Time
 }
 
 // hookPayload is the part of a hook event the checks use, in Claude Code's field names

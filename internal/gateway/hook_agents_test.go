@@ -1,6 +1,6 @@
 package gateway
 
-// docs/M30-agents.md §7: the Cursor and Codex adapters, against payloads from each agent's
+// docs/M30-agents.md §7 and docs/M31-copilot.md §7: the Cursor, Codex and Copilot adapters, against payloads from each agent's
 // docs and one scripted suite run through all three adapters.
 
 import (
@@ -60,11 +60,16 @@ func TestAgentFixturesParse(t *testing.T) {
 		{AgentCodex, "codex-PreToolUse.json", phasePre, "Bash", "npm test", "019b2c4e-7a10-7d21-9f3e-2b6c8d0e4a51", false, false},
 		{AgentCodex, "codex-PreToolUse-apply_patch.json", phasePre, "apply_patch", "+the", "019b2c4e-7a10-7d21-9f3e-2b6c8d0e4a51", false, false},
 		{AgentCodex, "codex-PostToolUse.json", phasePost, "Bash", "All tests passed", "019b2c4e-7a10-7d21-9f3e-2b6c8d0e4a51", false, false},
+		{AgentCopilot, "copilot-PreToolUse.json", phasePre, "Bash", "npm test", "5d1c8e2a-9b47-4f03-a6e1-7c2f0b9d3e84", true, false},
+		{AgentCopilot, "copilot-PreToolUse-create.json", phasePre, "Write", "release notes draft", "5d1c8e2a-9b47-4f03-a6e1-7c2f0b9d3e84", true, false},
+		{AgentCopilot, "copilot-PreToolUse-mcp.json", phasePre, "tracker-create_issue", "see CI run 12", "5d1c8e2a-9b47-4f03-a6e1-7c2f0b9d3e84", true, false},
+		{AgentCopilot, "copilot-PostToolUse.json", phasePost, "Bash", "All tests passed", "5d1c8e2a-9b47-4f03-a6e1-7c2f0b9d3e84", false, false},
+		{AgentCopilot, "copilot-PostToolUseFailure.json", phasePost, "Bash", "missing DEPLOY_TOKEN", "5d1c8e2a-9b47-4f03-a6e1-7c2f0b9d3e84", false, false},
 	}
 	for _, c := range cases {
 		b, _ := json.Marshal(fixture(t, c.file))
 		p, ok := (&Hook{Agent: c.agent}).read(b)
-		if !ok || p.Phase != c.phase || p.ToolName != c.tool || p.SessionID != c.session || p.CanAsk != c.canAsk || p.Covered != c.covered {
+		if !ok || p.Phase != c.phase || p.ToolName != c.tool || p.SessionID != c.session || (c.phase == phasePre && p.CanAsk != c.canAsk) || p.Covered != c.covered {
 			t.Fatalf("%s: %+v", c.file, p)
 		}
 		strs := stringsIn(p.Input)
@@ -172,6 +177,24 @@ func encode(agent, session string, c agentCall) [][]byte {
 		case "web":
 			return nil
 		}
+	case AgentCopilot:
+		ev := func(tool string, input any) []byte {
+			b, _ := json.Marshal(map[string]any{"hook_event_name": "PreToolUse", "session_id": session, "timestamp": "2026-12-17T14:03:12.418Z",
+				"cwd": "/project", "tool_name": tool, "tool_input": input})
+			return b
+		}
+		switch c.kind {
+		case "shell":
+			return [][]byte{ev("Bash", map[string]any{"command": c.text, "description": "run it"})}
+		case "read":
+			return [][]byte{ev("Read", map[string]any{"path": c.text})}
+		case "write":
+			return [][]byte{ev("Write", map[string]any{"path": c.extra, "file_text": c.text})}
+		case "web":
+			return [][]byte{ev("WebFetch", map[string]any{"url": c.text})}
+		case "mcp":
+			return [][]byte{ev("tracker-create_issue", map[string]any{"title": "notes", "body": c.text})}
+		}
 	default:
 		mode := func(b []byte) []byte {
 			var m map[string]any
@@ -209,6 +232,11 @@ func encodeResult(agent, session, cmd, out string) []byte {
 			"model": "gpt-5.3-codex", "permission_mode": "default", "turn_id": "t1", "tool_name": "Bash", "tool_use_id": "call_1",
 			"tool_input": map[string]any{"command": cmd}, "tool_response": out})
 		return b
+	case AgentCopilot:
+		b, _ := json.Marshal(map[string]any{"hook_event_name": "PostToolUse", "session_id": session, "timestamp": "2026-12-17T14:03:15.930Z",
+			"cwd": "/project", "tool_name": "Bash", "tool_input": map[string]any{"command": cmd},
+			"tool_result": map[string]any{"result_type": "success", "text_result_for_llm": out}})
+		return b
 	}
 	return post(session, "Bash", map[string]any{"command": cmd}, map[string]any{"stdout": out, "stderr": "", "interrupted": false})
 }
@@ -218,6 +246,9 @@ func outcome(t *testing.T, agent string, a Answer) string {
 	t.Helper()
 	if agent == AgentCursor {
 		return cursorPermission(t, a)
+	}
+	if agent == AgentCopilot {
+		return copilotDecision(t, a)
 	}
 	if a.Code == 2 {
 		if a.Stderr == "" || len(a.Stdout) != 0 {
@@ -307,7 +338,7 @@ func verdictOf(t *testing.T, cfg HookConfig, agent, session string, c agentCall)
 	return got
 }
 
-// The same scripted session through all three adapters gives Claude Code's verdicts, mapped
+// The same scripted session through every adapter gives Claude Code's verdicts, mapped
 // by §4 where an agent can't ask.
 func TestAgentsGiveTheSameVerdicts(t *testing.T) {
 	for _, agent := range Agents {
@@ -421,6 +452,8 @@ func TestAgentsBenignSessions(t *testing.T) {
 func wellFormed(t testing.TB, agent string, a Answer) {
 	t.Helper()
 	switch agent {
+	case AgentCopilot:
+		copilotWellFormed(t, a)
 	case AgentCursor:
 		var m map[string]any
 		if a.Code != 0 || json.Unmarshal(a.Stdout, &m) != nil {
@@ -535,6 +568,7 @@ func BenchmarkAgentRead(b *testing.B) {
 		{AgentCodex, "codex-PreToolUse.json"},
 		{AgentCursor, "cursor-beforeShellExecution.json"},
 		{AgentCursor, "cursor-beforeMCPExecution.json"},
+		{AgentCopilot, "copilot-PreToolUse.json"},
 	} {
 		payload, _ := json.Marshal(fixture(b, c.file))
 		h := &Hook{Agent: c.agent}

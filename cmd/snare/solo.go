@@ -35,6 +35,7 @@ type soloOptions struct {
 	ClaudeSettings string // empty: Claude Code not found, or -hooks=false
 	CursorHooks    string // ~/.cursor/hooks.json; empty: Cursor not found (docs/M30-agents.md)
 	CodexHooks     string // $CODEX_HOME/hooks.json; empty: Codex not found
+	CopilotHooks   string // $COPILOT_HOME/hooks/snare.json; empty: Copilot not found
 	Exe            string
 	GOOS           string
 	// up only
@@ -81,10 +82,11 @@ func soloFlags(name string, args []string, extra func(*flag.FlagSet, *soloOption
 	fs := flag.NewFlagSet(name, flag.ExitOnError)
 	home := fs.String("home", "", "solo state directory (default $SNARE_SOLO_HOME, else ~/.snare/solo)")
 	hooks := fs.Bool("hooks", true, "install, check or remove Snare's agent hook in each agent found (~/.claude, ~/.cursor, ~/.codex)")
-	agents := fs.String("agents", strings.Join(gateway.Agents, ","), "the agents to manage hooks in, when found: claude, cursor, codex (docs/M30-agents.md)")
+	agents := fs.String("agents", strings.Join(gateway.Agents, ","), "the agents to manage hooks in, when found: claude, cursor, codex, copilot (docs/M30-agents.md, docs/M31-copilot.md)")
 	claude := fs.String("claude-settings", "", "Claude Code settings file (default ~/.claude/settings.json)")
 	cursor := fs.String("cursor-hooks", "", "Cursor hooks file (default ~/.cursor/hooks.json)")
 	codex := fs.String("codex-hooks", "", "Codex hooks file (default $CODEX_HOME/hooks.json, else ~/.codex/hooks.json)")
+	copilot := fs.String("copilot-hooks", "", "Snare's Copilot hook file (default $COPILOT_HOME/hooks/snare.json, else ~/.copilot/hooks/snare.json)")
 	var o soloOptions
 	if extra != nil {
 		extra(fs, &o)
@@ -113,7 +115,7 @@ func soloFlags(name string, args []string, extra func(*flag.FlagSet, *soloOption
 				return o, fmt.Errorf("-agents: unknown agent %q (want claude, cursor or codex)", a)
 			}
 		}
-		o.ClaudeSettings, o.CursorHooks, o.CodexHooks = *claude, *cursor, *codex
+		o.ClaudeSettings, o.CursorHooks, o.CodexHooks, o.CopilotHooks = *claude, *cursor, *codex, *copilot
 		o.findAgents(want)
 	}
 	if o.Exe, err = os.Executable(); err != nil {

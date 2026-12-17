@@ -1,7 +1,7 @@
 package main
 
-// The agents snare up installs its hook in (docs/M30-agents.md §5-6): Claude Code, Cursor
-// and Codex, each where it is found, at user level only.
+// The agents snare up installs its hook in (docs/M30-agents.md §5-6, docs/M31-copilot.md §5):
+// Claude Code, Cursor, Codex and GitHub Copilot, each where it is found, at user level only.
 
 import (
 	"bytes"
@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -22,7 +23,7 @@ import (
 
 // agentTarget is one agent and the user-level file its hooks live in.
 type agentTarget struct {
-	Agent string // gateway.AgentClaude, AgentCursor or AgentCodex
+	Agent string // one of gateway.Agents
 	File  string
 }
 
@@ -45,6 +46,8 @@ func (o soloOptions) agentFile(agent string) string {
 		return o.CursorHooks
 	case gateway.AgentCodex:
 		return o.CodexHooks
+	case gateway.AgentCopilot:
+		return o.CopilotHooks
 	}
 	return o.ClaudeSettings
 }
@@ -81,12 +84,33 @@ func (o *soloOptions) findAgents(want []string) {
 			o.CodexHooks = filepath.Join(dir, "hooks.json")
 		}
 	}
+	if !wanted[gateway.AgentCopilot] {
+		o.CopilotHooks = ""
+	} else if o.CopilotHooks == "" {
+		if dir := copilotDir(o.Home); dir != "" && isDir(dir) {
+			o.CopilotHooks = filepath.Join(dir, "hooks", clientcfg.CopilotHookFileName)
+		}
+	}
+}
+
+// copilotDir is Copilot's user directory: $COPILOT_HOME when set, else ~/.copilot.
+func copilotDir(home string) string {
+	if d := os.Getenv("COPILOT_HOME"); d != "" {
+		return d
+	}
+	if home == "" {
+		return ""
+	}
+	return filepath.Join(home, ".copilot")
 }
 
 // installAgentHook adds Snare's entries to the agent's hook file, with a backup.
 func installAgentHook(t agentTarget, snare, config string, out io.Writer) error {
 	if t.Agent == gateway.AgentClaude {
 		return installHook(t.File, snare, config, out)
+	}
+	if t.Agent == gateway.AgentCopilot {
+		return installCopilotHook(t.File, snare, config, out)
 	}
 	orig, err := os.ReadFile(t.File)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -118,10 +142,46 @@ func installAgentHook(t agentTarget, snare, config string, out io.Writer) error 
 	return nil
 }
 
+// installCopilotHook writes Snare's own file in Copilot's hooks directory, the same bytes
+// every run (docs/M31-copilot.md §5).
+func installCopilotHook(file, snare, config string, out io.Writer) error {
+	want := clientcfg.CopilotHookFile(snare, config, runtime.GOOS)
+	orig, err := os.ReadFile(file)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if bytes.Equal(orig, want) {
+		fmt.Fprintf(out, "%s: Snare hook already installed\n", file)
+		return nil
+	}
+	if err := writeSettings(file, orig, want, out); err != nil {
+		return err
+	}
+	fmt.Fprintln(out, "Copilot loads hooks when a session starts: start a new session to use it.")
+	if clientcfg.CopilotFailsClosed(runtime.GOOS) {
+		fmt.Fprintln(out, "Copilot denies tool calls while its hook can't start: if you move or delete snare, run snare up or snare down.")
+	}
+	return nil
+}
+
 // uninstallAgentHook removes Snare's entries from the agent's hook file.
 func uninstallAgentHook(t agentTarget, out io.Writer) (int, error) {
 	if t.Agent == gateway.AgentClaude {
 		return uninstallHook(t.File, out)
+	}
+	if t.Agent == gateway.AgentCopilot {
+		b, err := os.ReadFile(t.File)
+		if errors.Is(err, os.ErrNotExist) || (err == nil && !clientcfg.IsCopilotHookFile(b)) {
+			return 0, nil // not there, or not Snare's: leave it
+		}
+		if err != nil {
+			return 0, err
+		}
+		if err := os.Remove(t.File); err != nil {
+			return 0, err
+		}
+		fmt.Fprintf(out, "removed %s\n", t.File)
+		return 1, nil
 	}
 	orig, err := os.ReadFile(t.File)
 	if errors.Is(err, os.ErrNotExist) {
@@ -149,6 +209,13 @@ func agentHookCommand(t agentTarget, config string) (string, bool) {
 	b, err := os.ReadFile(t.File)
 	if err != nil {
 		return "", false
+	}
+	if t.Agent == gateway.AgentCopilot {
+		snare, cfg, ok := clientcfg.CopilotHookCommand(b)
+		if !ok || cfg != filepath.ToSlash(config) {
+			return "", false
+		}
+		return `"` + snare + `"`, true
 	}
 	for _, c := range clientcfg.SnareHookCommands(b) {
 		if !strings.Contains(c, filepath.ToSlash(config)) || agentOf(c) != t.Agent {
@@ -187,6 +254,10 @@ func selfCheck(ctx context.Context, t agentTarget, snare, config string) error {
 		ev, _ = json.Marshal(map[string]any{"session_id": "snare-self-check", "hook_event_name": "PreToolUse", "cwd": ".",
 			"permission_mode": "default", "tool_name": "Bash", "tool_input": map[string]any{"command": "echo snare self-check"}})
 	}
+	if t.Agent == gateway.AgentCopilot {
+		ev, _ = json.Marshal(map[string]any{"hook_event_name": "PreToolUse", "session_id": "snare-self-check", "timestamp": time.Now().UTC().Format(time.RFC3339),
+			"cwd": ".", "tool_name": "Bash", "tool_input": map[string]any{"command": "echo snare self-check"}})
+	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	args := []string{"hook", "-config", config}
@@ -194,6 +265,10 @@ func selfCheck(ctx context.Context, t agentTarget, snare, config string) error {
 		args = append(args, "-agent", t.Agent)
 	}
 	cmd := exec.CommandContext(ctx, snare, args...)
+	if t.Agent == gateway.AgentCopilot && !clientcfg.CopilotFailsClosed(runtime.GOOS) {
+		// Run the entry as Copilot does: through bash, with the fail-open wrapper.
+		cmd = exec.CommandContext(ctx, "bash", "-c", clientcfg.AgentHookCommand(snare, config, t.Agent)+" || true")
+	}
 	cmd.Stdin = bytes.NewReader(ev)
 	cmd.Env = append(os.Environ(), selfCheckEnv+"=1")
 	var stdout, stderr bytes.Buffer
@@ -209,6 +284,10 @@ func selfCheck(ctx context.Context, t agentTarget, snare, config string) error {
 		}
 		if json.Unmarshal([]byte(got), &a) != nil || a.Permission != "allow" {
 			return fmt.Errorf("the hook answered %q to a harmless command, want allow", got)
+		}
+	case gateway.AgentCopilot:
+		if got != "{}" {
+			return fmt.Errorf("the hook answered %q to a harmless command, want {}", got)
 		}
 	default:
 		if got != "" {
@@ -275,6 +354,9 @@ func agentStatus(o soloOptions, config string, now time.Time, out io.Writer) boo
 		}
 		if guardMode != "" && a != gateway.AgentClaude {
 			line += "; guard " + guardLine(a, guardMode)
+		}
+		if a == gateway.AgentCopilot && clientcfg.CopilotFailsClosed(runtime.GOOS) {
+			line += "; Copilot denies tool calls if this binary goes missing (snare down removes the hook)"
 		}
 		fmt.Fprintln(out, line)
 	}
