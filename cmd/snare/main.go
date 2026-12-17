@@ -119,6 +119,8 @@ func main() {
 		err = gatewayCmd(os.Args[2:])
 	case "hook":
 		err = hookCmd(os.Args[2:])
+	case "guard":
+		err = guardCmd(os.Args[2:])
 	case "decoys":
 		err = decoysCmd(os.Args[2:])
 	case "init":
@@ -177,6 +179,7 @@ func usage() {
   snare gateway pins -config F [-accept TOOL]
   snare hook -config F [-v]            (run by the agent: event JSON on stdin)
   snare hook install -config F [-settings F] | -undo [-settings F]
+  snare guard scan|refresh|off [-dir D] [-file F] [-mode ask|deny|warn]   (this machine's real secrets)
   snare heartbeat
   snare provenance find -hash FINGERPRINT [dir ...]
   snare decoy-mcp -config F

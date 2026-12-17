@@ -20,6 +20,7 @@ import (
 	"github.com/danielguillaumont/snare/internal/admin"
 	"github.com/danielguillaumont/snare/internal/clientcfg"
 	"github.com/danielguillaumont/snare/internal/gateway"
+	"github.com/danielguillaumont/snare/internal/guard"
 	"github.com/danielguillaumont/snare/internal/plant"
 	"github.com/danielguillaumont/snare/internal/solo"
 	"github.com/danielguillaumont/snare/internal/store"
@@ -43,6 +44,8 @@ type ciOptions struct {
 	Label                    string // repo and workflow, for token labels
 	GitHubEnv                string // $GITHUB_ENV
 	Exe                      string
+	// Env is the job's environment, whose secrets the hook guards (nil: this process's).
+	Env map[string]string
 	// check
 	FailOn          string
 	Summary, Output string // $GITHUB_STEP_SUMMARY, $GITHUB_OUTPUT
@@ -148,7 +151,8 @@ func runCIStart(ctx context.Context, o ciOptions, out io.Writer) error {
 		if os.Getenv("SNARE_NOTIFY") == "" {
 			os.Setenv("SNARE_NOTIFY", "log")
 		}
-		so := soloOptions{Paths: p, ClaudeSettings: o.Settings, NoHooks: o.Settings == "", Exe: o.Exe, Repos: repos,
+		// Guard is armed below in deny mode, with the job's environment.
+		so := soloOptions{Paths: p, ClaudeSettings: o.Settings, NoHooks: o.Settings == "", Exe: o.Exe, Repos: repos, Guard: "off",
 			BasePort: solo.DefaultBasePort, NoService: true, run: o.run}
 		if err := runUp(ctx, so, out); err != nil {
 			return err
@@ -206,6 +210,19 @@ func runCIStart(ctx context.Context, o ciOptions, out io.Writer) error {
 	if _, err := os.Stat(p.HookConfig); err == nil {
 		if _, err := plant.RefreshHook(op, p.HookConfig); err != nil {
 			return err
+		}
+		// The job's own secrets: nobody is there to ask, so a tool call carrying one is denied
+		// (docs/M28-guard.md §6).
+		env := o.Env
+		if env == nil {
+			env = environ()
+		}
+		src := guard.Sources{Env: env}
+		if o.Workspace != "" {
+			src.Dirs = []string{o.Workspace}
+		}
+		if _, err := armGuard(p.HookConfig, src, gateway.GuardDeny, out); err != nil {
+			return fmt.Errorf("guard: %w", err)
 		}
 	}
 	if o.MCPConfig != "" {

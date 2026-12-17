@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -84,7 +85,7 @@ func TestHookEndToEnd(t *testing.T) {
 		event["permission_mode"] = "bypassPermissions"
 		p, _ := json.Marshal(event)
 		var stderr bytes.Buffer
-		code := runHook([]string{"-config", hookPath}, bytes.NewReader(p), &stderr)
+		code := runHook([]string{"-config", hookPath}, bytes.NewReader(p), io.Discard, &stderr)
 		return code, stderr.String()
 	}
 	steps := []struct {

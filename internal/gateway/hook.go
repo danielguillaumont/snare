@@ -42,6 +42,8 @@ type HookConfig struct {
 	// Contain freezes the agent after a blocked call (M8). Nil is off.
 	Contain    *Contain    `json:"contain,omitempty"`
 	Provenance *Provenance `json:"provenance,omitempty"`
+	// Guard recognizes the user's own secrets in tool inputs (M28). Nil is off.
+	Guard *Guard `json:"guard,omitempty"`
 	// StateFile holds per-session state between hook runs. Defaults to the config path plus
 	// ".state".
 	StateFile string `json:"state_file,omitempty"`
@@ -81,6 +83,11 @@ func (c HookConfig) Validate() error {
 	if c.Heartbeat != nil && c.Heartbeat.Token == "" {
 		return errors.New("heartbeat has no token")
 	}
+	if c.Guard != nil {
+		if err := c.Guard.validate(); err != nil {
+			return err
+		}
+	}
 	if c.Contain != nil {
 		if c.Contain.At == "recon" {
 			return errors.New("contain.at recon: hooks have no decoys; use exfiltration")
@@ -96,11 +103,12 @@ func (c HookConfig) Gateway() Config {
 	return Config{CallbackURL: c.CallbackURL, URLPath: c.URLPath, Style: "auto", Heartbeat: c.Heartbeat}
 }
 
-// Verdict is what a hook run tells the agent. Block means deny the call; Reason is shown to
-// the agent.
+// Verdict is what a hook run tells the agent. Block means deny the call with exit 2; Reason is
+// shown to the agent. Decision ("ask" or "deny", M28) is answered as PreToolUse JSON instead.
 type Verdict struct {
-	Block  bool
-	Reason string
+	Block    bool
+	Decision string
+	Reason   string
 }
 
 // Hook handles one hook event.
@@ -114,11 +122,12 @@ type Hook struct {
 // hookPayload is the part of Claude Code's hook input the checks use
 // (https://code.claude.com/docs/en/hooks).
 type hookPayload struct {
-	SessionID string          `json:"session_id"`
-	Event     string          `json:"hook_event_name"`
-	ToolName  string          `json:"tool_name"`
-	Input     json.RawMessage `json:"tool_input"`
-	Response  json.RawMessage `json:"tool_response"`
+	SessionID      string          `json:"session_id"`
+	PermissionMode string          `json:"permission_mode"`
+	Event          string          `json:"hook_event_name"`
+	ToolName       string          `json:"tool_name"`
+	Input          json.RawMessage `json:"tool_input"`
+	Response       json.RawMessage `json:"tool_response"`
 }
 
 // hookBudget bounds the callbacks one hook run sends, so a dead Snare never stalls the agent
@@ -178,12 +187,17 @@ func (h *Hook) pre(ctx context.Context, p hookPayload) Verdict {
 			return Verdict{Block: true, Reason: failedText} // fail closed, as containment must
 		}
 	}
+	strs := stringsIn(p.Input)
 	m := h.matcher()
-	if m == nil {
-		return Verdict{}
+	var body string
+	ok := false
+	if m != nil {
+		body, ok = m.Find(strings.Join(strs, "\n"))
 	}
-	body, ok := m.Find(strings.Join(stringsIn(p.Input), "\n"))
-	if !ok {
+	if !ok { // a honey value is an attack and wins; otherwise, the user's own secrets
+		if v := h.guardCheck(p, strs); v != nil {
+			return *v
+		}
 		return Verdict{}
 	}
 	action := ""

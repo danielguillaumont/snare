@@ -21,14 +21,15 @@ func hookCmd(args []string) error {
 	if len(args) > 0 && args[0] == "install" {
 		return hookInstallCmd(args[1:], os.Stdout)
 	}
-	os.Exit(runHook(args, os.Stdin, os.Stderr))
+	os.Exit(runHook(args, os.Stdin, os.Stdout, os.Stderr))
 	return nil
 }
 
 // runHook handles one hook event and returns the exit code: 2 blocks the tool call (the
-// reason goes to stderr, which the agent sees), 0 lets it go ahead. It prints nothing to
-// stdout, and every failure is a 0: a broken Snare never stops anyone's work (§2.2).
-func runHook(args []string, stdin io.Reader, stderr io.Writer) int {
+// reason goes to stderr, which the agent sees), 0 lets it go ahead. A guard decision (M28) is
+// a 0 with Claude Code's PreToolUse JSON on stdout; nothing else is printed there. Every
+// failure is a 0: a broken Snare never stops anyone's work (§2.2).
+func runHook(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("hook", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	config := fs.String("config", "", "hook config written by snare plant hook")
@@ -51,9 +52,13 @@ func runHook(args []string, stdin io.Reader, stderr io.Writer) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if v := h.HandleInput(ctx, stdin); v.Block {
+	v := h.HandleInput(ctx, stdin)
+	if v.Block {
 		fmt.Fprintln(stderr, v.Reason)
 		return 2
+	}
+	if out := v.Output(); out != nil {
+		_, _ = stdout.Write(append(out, '\n'))
 	}
 	return 0
 }

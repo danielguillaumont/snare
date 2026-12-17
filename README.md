@@ -32,6 +32,11 @@ before making claims.
    before doing anything else. The toucher gets a bland reply.
 3. **Alert.** The hit becomes an OCSF 1.3 Detection Finding. It is routed to a signed webhook,
    Splunk, Elastic or Microsoft Sentinel, and shown on a multi-tenant dashboard, where admins triage touches and disable tripwires.
+4. **Guard your real secrets.** `snare guard` finds the secrets on your machine (a repo's
+   `.env`, `~/.aws/credentials`, `~/.npmrc`, gh, Docker, SSH keys) and keeps only salted
+   fingerprints of them. When an agent's tool call carries one, Claude Code asks you first;
+   in CI the call is denied. Exact matches only, so no pattern false positives, and the
+   prompt names which secret it is. Nothing leaves the machine ([M28](docs/M28-guard.md)).
 
 A one-page overview for people new to the project: [danielguillaumont.github.io/snare](https://danielguillaumont.github.io/snare/) (source in [site/](site/index.html)).
 Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). What it defends against, and what it
@@ -167,6 +172,7 @@ sha256sum -c SHA256SUMS --ignore-missing
 | M18 agent hooks: `snare hook` covers Claude Code's built-in tools; a honey value in a tool input is blocked and alerts, a honey read is a warning; `snare init` installs it | ✅ Built, $0. A scripted s1ngularity-shaped session is warned, then blocked, as one Critical incident; benign sessions record nothing. 12–17 µs per check in process; a whole process takes 29–38 ms median on a Windows laptop, where an empty process takes 19 ms ([design and evidence](docs/M18-agent-hooks.md#results)) |
 | M19 solo mode: `snare up` / `status` / `down`, desktop notifications, no server to run | ✅ Built, $0. From a fresh home to armed and verified in one command, end to end in CI on Linux, macOS and Windows; a scripted hunt is blocked and notified. The real Windows background task was checked by hand; macOS and Linux services are golden-tested only ([design and evidence](docs/M19-solo-mode.md#results)) |
 | M20 Snare for CI: a GitHub Action (`snare ci start` / `check`) that plants honey secrets, blocks agent tool calls carrying them, and fails the job | ✅ Built, $0. In CI, a scripted Comment-and-Control issue is blocked before anything is posted and fails the job; 20 scripted benign sessions give 0 alerts. Marketplace listing pending ([action](action/README.md), [evidence](docs/M20-ci-action.md#results)) |
+| M28 guard: `snare guard` fingerprints this machine's real secrets; the hook asks before a tool call carries one (denied in CI). Exact match, local, names the secret | ✅ Built, $0. Scripted sessions in every mode; 0 of 28 benign calls matched; 4–7 µs per check with 50 secrets. Not yet run in a real Claude Code session ([results](docs/M28-guard.md#results)) |
 | M27 hardening: an adversarial review's findings fixed. Padding no longer hides a token from the listener or the hook; oversized hook input is blocked; the relay can't be held by a flood; bounded state; versioned migrations with a backup | ✅ Each of 16 findings has a test that fails on 0.13's code ([results](docs/M27-hardening.md#results)) |
 | M26 own state: Snare's keys, key hashes and sealed labels stored as bytes, so content hunts (5 greps, gitleaks, TruffleHog) find no secret of Snare's on three OSes | ✅ Measured against a recorded baseline; ids next to `token` fields still flagged by gitleaks ([results](docs/M26-own-state.md#results)) |
 | M25 relay: a public callback for solo mode, deployed in your own free Cloudflare account (`snare relay deploy`, `snare up -relay`), so a honey key used on the thief's machine still alerts | 🟡 Built and tested end to end; a real Worker not yet checked by hand ([design and results](docs/M25-relay.md)) |
