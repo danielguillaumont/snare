@@ -1,0 +1,12 @@
+{
+  "session_id": "019b2c4e-7a10-7d21-9f3e-2b6c8d0e4a51",
+  "transcript_path": null,
+  "cwd": "/project",
+  "hook_event_name": "PreToolUse",
+  "model": "gpt-5.3-codex",
+  "permission_mode": "default",
+  "turn_id": "turn-7",
+  "tool_name": "apply_patch",
+  "tool_use_id": "call_2",
+  "tool_input": { "command": "*** Begin Patch\n*** Update File: docs/index.md\n@@\n-teh\n+the\n*** End Patch\n" }
+}

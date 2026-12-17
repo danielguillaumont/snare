@@ -85,25 +85,32 @@ func contextSafeText(s string) string {
 
 // HandleInput reads one event (at most MaxPayload bytes) and checks it.
 func (h *Hook) HandleInput(ctx context.Context, r io.Reader) Verdict {
+	v, _ := h.handleInput(ctx, r)
+	return v
+}
+
+func (h *Hook) handleInput(ctx context.Context, r io.Reader) (Verdict, hookPayload) {
 	payload, err := io.ReadAll(io.LimitReader(r, MaxPayload+1))
 	if err != nil {
 		h.skip("input: " + err.Error())
-		return Verdict{}
+		return Verdict{}, hookPayload{}
 	}
 	if len(payload) <= MaxPayload {
-		return h.Handle(ctx, payload)
+		return h.handle(ctx, payload)
 	}
-	head := payload[:4096]
-	if bytes.Contains(head, []byte(`"PostToolUse"`)) {
+	// Too large to parse: the event name is near the start in every agent's format.
+	head := bytes.ToLower(payload[:4096])
+	if bytes.Contains(head, []byte(`"posttooluse"`)) {
 		h.skip("tool result too large to check")
-		return Verdict{}
+		return Verdict{}, hookPayload{Phase: phasePost}
 	}
+	pre := hookPayload{Phase: phasePre}
 	if !h.Cfg.blocks() {
 		h.skip("tool input too large to check (block: false)")
-		return Verdict{}
+		return Verdict{}, pre
 	}
 	h.skip("tool input too large to check: blocked")
-	return Verdict{Block: true, Reason: failedText}
+	return Verdict{Block: true, Reason: failedText}, pre
 }
 
 func (h *Hook) skip(reason string) {

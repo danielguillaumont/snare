@@ -285,13 +285,19 @@ func TestHookConfigValidate(t *testing.T) {
 }
 
 func TestHookSession(t *testing.T) {
-	if got := hookSession("0f8c2a8e-1b7d-4c6e-9a51-3f0d2b6c7e11"); got != "cc-0f8c2a8e-1b7d-4c6e-9a51-3f0d2b6c7e11" {
+	h := &Hook{}
+	if got := h.session("0f8c2a8e-1b7d-4c6e-9a51-3f0d2b6c7e11"); got != "cc-0f8c2a8e-1b7d-4c6e-9a51-3f0d2b6c7e11" {
 		t.Fatal(got)
 	}
-	if got := hookSession(strings.Repeat("x", 100)); len(got) != 64 {
+	if got := h.session(strings.Repeat("x", 100)); len(got) != 64 {
 		t.Fatalf("len %d", len(got))
 	}
-	if got := hookSession(""); got != "cc-unknown" {
+	for agent, want := range map[string]string{AgentCursor: "cu-c1", AgentCodex: "cx-c1", AgentClaude: "cc-c1"} {
+		if got := (&Hook{Agent: agent}).session("c1"); got != want || !IsHookSession(got) {
+			t.Fatalf("%s: %s", agent, got)
+		}
+	}
+	if got := h.session(""); got != "cc-unknown" {
 		t.Fatal(got)
 	}
 }

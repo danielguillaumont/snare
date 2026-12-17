@@ -25,60 +25,82 @@ func hookCmd(args []string) error {
 	return nil
 }
 
-// runHook handles one hook event and returns the exit code: 2 blocks the tool call (the
-// reason goes to stderr, which the agent sees), 0 lets it go ahead. A guard decision (M28) is
-// a 0 with Claude Code's PreToolUse JSON on stdout; nothing else is printed there. Every
-// failure is a 0: a broken Snare never stops anyone's work (§2.2).
+// runHook handles one hook event and prints the answer in the agent's format (-agent,
+// docs/M30-agents.md). For Claude Code and Codex, 2 blocks the tool call (the reason goes to
+// stderr, which the agent sees) and 0 lets it go ahead; a guard decision (M28) is a 0 with
+// PreToolUse JSON on stdout. Cursor always gets a 0 with its permission JSON, since it blocks
+// on a missing answer. Every failure lets the call go ahead: a broken Snare never stops
+// anyone's work (§2.2).
 func runHook(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("hook", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	config := fs.String("config", "", "hook config written by snare plant hook")
 	verbose := fs.Bool("v", false, "log to stderr (the agent may show it)")
-	if fs.Parse(args) != nil || *config == "" {
+	agent := fs.String("agent", gateway.AgentClaude, "the agent running the hook: claude, cursor or codex (docs/M30-agents.md)")
+	if fs.Parse(args) != nil || *config == "" || !gateway.ValidAgent(*agent) {
 		fmt.Fprintln(stderr, "usage of snare hook (run by the agent, event JSON on stdin):")
 		fs.SetOutput(stderr)
 		fs.PrintDefaults()
-		return 0
+		return write(gateway.AllowAnswer(*agent), stdout, io.Discard)
 	}
 	cfg, err := gateway.LoadHookConfig(*config)
 	if err != nil {
 		fmt.Fprintln(stderr, "snare hook:", err, "(call allowed)")
 		gateway.RecordSkip(*config+".state", "config: "+err.Error())
-		return 0
+		return write(gateway.AllowAnswer(*agent), stdout, stderr)
 	}
-	h := &gateway.Hook{Cfg: cfg}
+	h := &gateway.Hook{Cfg: cfg, Agent: *agent, SelfCheck: os.Getenv(selfCheckEnv) != ""}
 	if *verbose {
 		h.Log = slog.New(slog.NewTextHandler(stderr, nil))
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	v := h.HandleInput(ctx, stdin)
-	if v.Block {
-		fmt.Fprintln(stderr, v.Reason)
-		return 2
+	return write(h.Run(ctx, stdin), stdout, stderr)
+}
+
+// write prints a hook answer and returns its exit code.
+func write(a gateway.Answer, stdout, stderr io.Writer) int {
+	if a.Stderr != "" {
+		fmt.Fprintln(stderr, a.Stderr)
 	}
-	if out := v.Output(); out != nil {
-		_, _ = stdout.Write(append(out, '\n'))
+	if a.Stdout != nil {
+		_, _ = stdout.Write(append(a.Stdout, '\n'))
 	}
-	return 0
+	return a.Code
 }
 
 // hookInstallCmd adds Snare's hook to a Claude Code settings file, or removes it with -undo.
 func hookInstallCmd(args []string, out io.Writer) error {
 	fs := flag.NewFlagSet("hook install", flag.ExitOnError)
-	settings := fs.String("settings", "", "Claude Code settings file (default ~/.claude/settings.json)")
+	settings := fs.String("settings", "", "the agent's hook file (default ~/.claude/settings.json, ~/.cursor/hooks.json or $CODEX_HOME/hooks.json)")
 	config := fs.String("config", "", "hook config written by snare plant hook")
+	agent := fs.String("agent", gateway.AgentClaude, "claude, cursor or codex (docs/M30-agents.md)")
 	undo := fs.Bool("undo", false, "remove Snare's hook entries")
 	_ = fs.Parse(args)
+	if !gateway.ValidAgent(*agent) {
+		return fmt.Errorf("-agent %q: want claude, cursor or codex", *agent)
+	}
 	if *settings == "" {
 		home, err := os.UserHomeDir()
 		if err != nil {
 			return errors.New("no home directory: pass -settings")
 		}
-		*settings = filepath.Join(home, ".claude", "settings.json")
+		switch *agent {
+		case gateway.AgentCursor:
+			*settings = filepath.Join(home, ".cursor", "hooks.json")
+		case gateway.AgentCodex:
+			dir := os.Getenv("CODEX_HOME")
+			if dir == "" {
+				dir = filepath.Join(home, ".codex")
+			}
+			*settings = filepath.Join(dir, "hooks.json")
+		default:
+			*settings = filepath.Join(home, ".claude", "settings.json")
+		}
 	}
+	t := agentTarget{*agent, *settings}
 	if *undo {
-		n, err := uninstallHook(*settings, out)
+		n, err := uninstallAgentHook(t, out)
 		if err == nil && n == 0 {
 			fmt.Fprintf(out, "%s: no Snare hook entries\n", *settings)
 		}
@@ -98,7 +120,7 @@ func hookInstallCmd(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return installHook(*settings, snare, abs, out)
+	return installAgentHook(t, snare, abs, out)
 }
 
 // installHook writes Snare's hook entries into a settings file, backing it up first.

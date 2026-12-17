@@ -20,7 +20,7 @@ func TestStatusShowsSkippedHookChecks(t *testing.T) {
 	gateway.RecordSkip(config+".state", "tool input too large to check: blocked")
 	gateway.RecordSkip(config+".state", "event is not JSON")
 	hookSkips(config, time.Now(), &out)
-	if s := out.String(); !strings.Contains(s, "2 hook check(s) skipped") || !strings.Contains(s, "event is not JSON") {
+	if s := out.String(); !strings.Contains(s, "Hook: 2 check(s) skipped") || !strings.Contains(s, "event is not JSON") {
 		t.Fatalf("status: %q", s)
 	}
 }

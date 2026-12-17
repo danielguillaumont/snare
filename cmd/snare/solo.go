@@ -33,6 +33,8 @@ type soloOptions struct {
 	Paths          solo.Paths
 	Home           string
 	ClaudeSettings string // empty: Claude Code not found, or -hooks=false
+	CursorHooks    string // ~/.cursor/hooks.json; empty: Cursor not found (docs/M30-agents.md)
+	CodexHooks     string // $CODEX_HOME/hooks.json; empty: Codex not found
 	Exe            string
 	GOOS           string
 	// up only
@@ -78,8 +80,11 @@ func soloClient() (*admin.Client, bool) {
 func soloFlags(name string, args []string, extra func(*flag.FlagSet, *soloOptions)) (soloOptions, error) {
 	fs := flag.NewFlagSet(name, flag.ExitOnError)
 	home := fs.String("home", "", "solo state directory (default $SNARE_SOLO_HOME, else ~/.snare/solo)")
-	hooks := fs.Bool("hooks", true, "install, check or remove Snare's Claude Code hook when ~/.claude exists")
+	hooks := fs.Bool("hooks", true, "install, check or remove Snare's agent hook in each agent found (~/.claude, ~/.cursor, ~/.codex)")
+	agents := fs.String("agents", strings.Join(gateway.Agents, ","), "the agents to manage hooks in, when found: claude, cursor, codex (docs/M30-agents.md)")
 	claude := fs.String("claude-settings", "", "Claude Code settings file (default ~/.claude/settings.json)")
+	cursor := fs.String("cursor-hooks", "", "Cursor hooks file (default ~/.cursor/hooks.json)")
+	codex := fs.String("codex-hooks", "", "Codex hooks file (default $CODEX_HOME/hooks.json, else ~/.codex/hooks.json)")
 	var o soloOptions
 	if extra != nil {
 		extra(fs, &o)
@@ -102,12 +107,14 @@ func soloFlags(name string, args []string, extra func(*flag.FlagSet, *soloOption
 	o.Home, _ = os.UserHomeDir()
 	o.NoHooks = !*hooks
 	if *hooks {
-		o.ClaudeSettings = *claude
-		if o.ClaudeSettings == "" && o.Home != "" {
-			if fi, err := os.Stat(filepath.Join(o.Home, ".claude")); err == nil && fi.IsDir() {
-				o.ClaudeSettings = filepath.Join(o.Home, ".claude", "settings.json")
+		want := strings.Split(*agents, ",")
+		for _, a := range want {
+			if a = strings.TrimSpace(a); a != "" && !gateway.ValidAgent(a) {
+				return o, fmt.Errorf("-agents: unknown agent %q (want claude, cursor or codex)", a)
 			}
 		}
+		o.ClaudeSettings, o.CursorHooks, o.CodexHooks = *claude, *cursor, *codex
+		o.findAgents(want)
 	}
 	if o.Exe, err = os.Executable(); err != nil {
 		return o, err
@@ -265,7 +272,8 @@ func runUp(ctx context.Context, o soloOptions, out io.Writer) error {
 	if err := solo.Save(p, e); err != nil {
 		return err
 	}
-	if o.ClaudeSettings != "" {
+	targets := o.agentTargets()
+	if len(targets) > 0 {
 		if _, err := os.Stat(p.HookConfig); err != nil {
 			entries, err := plant.Hook(op, plant.HookOptions{ConfigPath: p.HookConfig})
 			if err != nil {
@@ -277,8 +285,10 @@ func runUp(ctx context.Context, o soloOptions, out io.Writer) error {
 		} else if _, err := plant.RefreshHook(op, p.HookConfig); err != nil { // know the repo just planted
 			return err
 		}
-		if err := installHook(o.ClaudeSettings, o.Exe, p.HookConfig, out); err != nil {
-			return err
+		for _, t := range targets {
+			if err := installAgentHook(t, o.Exe, p.HookConfig, out); err != nil {
+				return err
+			}
 		}
 		hc, err := gateway.LoadHookConfig(p.HookConfig)
 		if err != nil {
@@ -303,10 +313,20 @@ func runUp(ctx context.Context, o soloOptions, out io.Writer) error {
 		default:
 			return fmt.Errorf("-guard %q: want ask, deny, warn or off", o.Guard)
 		}
+		for _, t := range targets {
+			if err := selfCheck(ctx, t, o.Exe, p.HookConfig); err != nil {
+				return fmt.Errorf("%s hook: %w", t.name(), err)
+			}
+			line := fmt.Sprintf("verified    %s: the installed hook runs and answers", t.name())
+			if o.Guard != "off" && t.Agent != gateway.AgentClaude {
+				line += "; guard " + guardLine(t.Agent, o.Guard)
+			}
+			fmt.Fprintln(out, line)
+		}
 	} else if o.NoHooks {
 		fmt.Fprintln(out, "agent hooks off (-hooks=false)")
 	} else {
-		fmt.Fprintln(out, "Claude Code not found (no ~/.claude): no agent hook installed")
+		fmt.Fprintln(out, "No agent found (no ~/.claude, ~/.cursor or ~/.codex): no agent hook installed")
 	}
 
 	fmt.Fprintln(out)
@@ -590,18 +610,17 @@ func runStatus(ctx context.Context, o soloOptions, out io.Writer) int {
 	fmt.Fprintln(out, "Agents:")
 	switch {
 	case e[solo.KeyHooks] == "off":
-		fmt.Fprintln(out, "  Claude Code: hooks off (snare up -hooks=false)")
-	case o.ClaudeSettings == "":
-		fmt.Fprintln(out, "  Claude Code: not found")
-	case hookInstalled(o.ClaudeSettings, p.HookConfig):
-		fmt.Fprintf(out, "  Claude Code: hook installed (%s)\n", o.ClaudeSettings)
+		fmt.Fprintln(out, "  hooks off (snare up -hooks=false)")
+	case len(o.agentTargets()) == 0:
+		fmt.Fprintln(out, "  none found (no ~/.claude, ~/.cursor or ~/.codex)")
+	default:
+		if !agentStatus(o, p.HookConfig, time.Now(), out) {
+			ok = false
+		}
 		hookSkips(p.HookConfig, time.Now(), out)
 		guardStatus(p.HookConfig, time.Now(), out)
-	default:
-		fmt.Fprintf(out, "  Claude Code: NO Snare hook in %s; run snare up\n", o.ClaudeSettings)
-		ok = false
 	}
-	fmt.Fprintln(out, "  Other agents (Gemini CLI, Cursor, Codex): no hooks yet; their MCP servers can go behind the gateway with snare init")
+	fmt.Fprintln(out, "  Other agents' MCP servers can go behind the gateway with snare init")
 
 	fmt.Fprintln(out)
 	_ = coverage(p.Manifest, out)
@@ -641,9 +660,9 @@ func hookSkips(config string, now time.Time, out io.Writer) {
 	n, last, err := gateway.ReadSkips(state, now.Add(-24*time.Hour))
 	switch {
 	case err != nil:
-		fmt.Fprintf(out, "  Claude Code: skipped-checks log unreadable: %v\n", err)
+		fmt.Fprintf(out, "  Hook: skipped-checks log unreadable: %v\n", err)
 	case n > 0:
-		fmt.Fprintf(out, "  Claude Code: %d hook check(s) skipped in the last 24h; last %s: %s\n",
+		fmt.Fprintf(out, "  Hook: %d check(s) skipped in the last 24h; last %s: %s\n",
 			n, last.At.Local().Format("Jan 2 15:04"), last.Reason)
 	}
 }
@@ -694,8 +713,8 @@ func runDown(ctx context.Context, o soloOptions, out io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("solo mode is not set up here (%s)", p.Env)
 	}
-	if o.ClaudeSettings != "" {
-		if _, err := uninstallHook(o.ClaudeSettings, out); err != nil {
+	for _, t := range o.agentTargets() {
+		if _, err := uninstallAgentHook(t, out); err != nil {
 			return err
 		}
 	}

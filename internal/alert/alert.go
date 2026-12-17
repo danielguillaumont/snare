@@ -9,10 +9,10 @@ import (
 	"context"
 	"fmt"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
+	"github.com/danielguillaumont/snare/internal/gateway"
 	"github.com/danielguillaumont/snare/internal/store"
 )
 
@@ -200,7 +200,7 @@ func New(tok store.Token, ev store.Event) Alert {
 		a.FindingInfo.Desc += " " + s
 	}
 	switch {
-	case ev.Containment == store.ContainBlocked && strings.HasPrefix(ev.Session, "cc-"):
+	case ev.Containment == store.ContainBlocked && gateway.IsHookSession(ev.Session):
 		// An agent hook (docs/M18-agent-hooks.md) blocks the one call and freezes nothing.
 		a.FindingInfo.Desc += " The agent's hook blocked this call, so the value was not sent."
 	case ev.Containment == store.ContainBlocked:
@@ -358,3 +358,4 @@ func thousands(n int) string {
 	}
 	return s
 }
+

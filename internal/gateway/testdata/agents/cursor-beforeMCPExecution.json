@@ -1,0 +1,14 @@
+{
+  "conversation_id": "c2b7e1f0-3d4a-4b8e-9c61-5a0f2e7d9b13",
+  "generation_id": "g-41d0",
+  "hook_event_name": "beforeMCPExecution",
+  "cursor_version": "1.7.2",
+  "workspace_roots": ["/project"],
+  "user_email": null,
+  "transcript_path": null,
+  "tool_name": "create_issue",
+  "tool_input": "{\"title\":\"Flaky test\",\"body\":\"see CI run 12\"}",
+  "mcp_server_name": "linear",
+  "url": "https://mcp.example.net/sse",
+  "mcp_server_url": "https://mcp.example.net/sse"
+}
