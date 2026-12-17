@@ -49,6 +49,7 @@ What each milestone set out to build and why, with its results section once buil
 - M27 · [Hardening from an adversarial review](M27-hardening.md)
 - M29 · [The front door](M29-front-door.md)
 - M30 · [Snare in Cursor and Codex](M30-agents.md)
+- M31 · [Snare in GitHub Copilot](M31-copilot.md)
 
 ## Evaluations: protocols, then results
 
