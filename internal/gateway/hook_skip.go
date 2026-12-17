@@ -16,7 +16,7 @@ import (
 const MaxPayload = 16 << 20
 
 // skipLogMax bounds the skipped-checks log; past it the log starts again from one older copy.
-var skipLogMax int64 = 128 << 10
+const skipLogMax = 128 << 10
 
 // Skip is one check the hook didn't make, or made without seeing all of the input
 // (docs/M27-hardening.md §4). Hooks fail open on purpose (docs/M18-agent-hooks.md §2.2);
@@ -30,7 +30,9 @@ func skipLog(stateFile string) string { return stateFile + ".skipped" }
 
 // RecordSkip appends a skipped check to the log next to stateFile. Errors are ignored: the
 // log is best effort, and a hook never fails because of it.
-func RecordSkip(stateFile, reason string) {
+func RecordSkip(stateFile, reason string) { recordSkip(stateFile, reason, skipLogMax) }
+
+func recordSkip(stateFile, reason string, skipLogMax int64) {
 	if stateFile == "" {
 		return
 	}

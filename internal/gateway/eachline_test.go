@@ -9,18 +9,17 @@ import (
 
 // docs/M27-hardening.md §3: a peer that never sends a newline can't grow memory without limit.
 func TestEachLineIsBounded(t *testing.T) {
-	defer func(old int) { maxLine = old }(maxLine)
-	maxLine = 1 << 20
+	const max = 1 << 20
 	endless := io.LimitReader(neverNewline{}, 64<<20)
 	n := 0
-	err := eachLine(endless, func([]byte) error { n++; return nil })
+	err := eachLineMax(endless, max, func([]byte) error { n++; return nil })
 	if !errors.Is(err, ErrLineTooLong) || n != 0 {
 		t.Fatalf("err=%v lines=%d", err, n)
 	}
 	// Lines under the bound, including ones longer than the read buffer, arrive whole.
 	long := strings.Repeat("x", 200<<10)
 	var got []string
-	if err := eachLine(strings.NewReader("a\n"+long+"\nend"), func(b []byte) error { got = append(got, string(b)); return nil }); err != nil {
+	if err := eachLineMax(strings.NewReader("a\n"+long+"\nend"), max, func(b []byte) error { got = append(got, string(b)); return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if len(got) != 3 || got[0] != "a\n" || got[1] != long+"\n" || got[2] != "end" {
