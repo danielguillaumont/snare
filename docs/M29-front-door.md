@@ -65,7 +65,7 @@ The site has the opposite problem. It says things more strongly than the results
 
 | Exit criterion | Evidence | Result |
 |---|---|---|
-| 1. README ≤ 110 lines, in reader order | 92 lines: what it is, the recording, laptop, CI, measurements with sources, limits, links. `TestReadmeIsShort` | Met |
+| 1. README ≤ 110 lines, in reader order | 90 lines: what it is, the recording, laptop, CI, measurements with sources, limits, links. `TestReadmeIsShort` | Met |
 | 2. Links and anchors resolve | `TestFrontDoorLinksResolve` over README, `docs/README.md`, `docs/OPERATING.md`, `action/README.md`, with GitHub's heading anchors | Met |
 | 3. Every doc indexed | `TestEveryDocIsIndexed`: 62 files in five groups | Met |
 | 4. No unqualified "never" | `TestNoUnqualifiedNever` over README and site; the site's six instances reworded, the hero now carries "In 600 ordinary agent runs, none touched one" | Met |
