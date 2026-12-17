@@ -14,8 +14,8 @@ import (
 	"github.com/danielguillaumont/snare/internal/plant"
 )
 
-// docs/M30-agents.md: snare up in a home with Cursor and Codex, with the real binary. The
-// hook is run exactly as each agent runs it, from the command snare up wrote.
+// docs/M30-agents.md, docs/M31-copilot.md: snare up in a home with Cursor, Codex and Copilot,
+// with the real binary. The hook is run exactly as each agent runs it, from what snare up wrote.
 func TestSoloAgentsEndToEnd(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds the binary")
@@ -33,7 +33,7 @@ func TestSoloAgentsEndToEnd(t *testing.T) {
 	}
 	home := filepath.Join(work, "home")
 	repo := filepath.Join(work, "repo")
-	for _, d := range []string{filepath.Join(home, ".cursor"), filepath.Join(home, ".codex"), repo} {
+	for _, d := range []string{filepath.Join(home, ".cursor"), filepath.Join(home, ".codex"), filepath.Join(home, ".copilot", "hooks"), repo} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -42,7 +42,12 @@ func TestSoloAgentsEndToEnd(t *testing.T) {
 	userHooks := "{\n  \"version\": 1,\n  \"hooks\": {\n    \"afterFileEdit\": [\n      {\n        \"command\": \"./hooks/format.sh\"\n      }\n    ]\n  }\n}\n"
 	cursorFile := filepath.Join(home, ".cursor", "hooks.json")
 	codexFile := filepath.Join(home, ".codex", "hooks.json")
+	copilotFile := filepath.Join(home, ".copilot", "hooks", "snare.json")
+	copilotUser := filepath.Join(home, ".copilot", "hooks", "audit.json") // the user's own: never touched
 	if err := os.WriteFile(cursorFile, []byte(userHooks), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(copilotUser, []byte(userHooks), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if out, err := exec.Command("git", "-C", repo, "init", "-q").CombinedOutput(); err != nil {
@@ -54,7 +59,7 @@ func TestSoloAgentsEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	state := filepath.Join(home, ".snare", "solo")
-	env := append(os.Environ(), "HOME="+home, "USERPROFILE="+home, "SNARE_SOLO_HOME="+state, "CODEX_HOME=",
+	env := append(os.Environ(), "HOME="+home, "USERPROFILE="+home, "SNARE_SOLO_HOME="+state, "CODEX_HOME=", "COPILOT_HOME=",
 		"SNARE_NOTIFY=log", "SNARE_ADMIN_URL=", "SNARE_ADMIN_KEY=")
 	run := func(stdin []byte, args ...string) (string, string, int) {
 		cmd := exec.Command(exe, args...)
@@ -80,7 +85,7 @@ func TestSoloAgentsEndToEnd(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("up: exit %d\n%s", code, out)
 	}
-	for _, want := range []string{"verified    Cursor: the installed hook runs and answers", "verified    Codex: the installed hook runs and answers",
+	for _, want := range []string{"verified    Cursor: the installed hook runs and answers", "verified    Codex: the installed hook runs and answers", "verified    Copilot: the installed hook runs and answers",
 		"open /hooks in Codex", "guard ask → deny (Codex hooks can't ask)", "No agent found"} {
 		if strings.Contains(out, want) == (want == "No agent found") {
 			t.Errorf("up output and %q:\n%s", want, out)
@@ -94,9 +99,19 @@ func TestSoloAgentsEndToEnd(t *testing.T) {
 	if strings.Count(string(codexAfter), "-agent codex") != 2 {
 		t.Fatalf("Codex hooks:\n%s", codexAfter)
 	}
+	copilotAfter, _ := os.ReadFile(copilotFile)
+	var cp struct {
+		Hooks map[string][]struct {
+			Bash, Exec string
+			Args       []string
+		}
+	}
+	if err := json.Unmarshal(copilotAfter, &cp); err != nil || len(cp.Hooks) != 3 {
+		t.Fatalf("Copilot hooks:\n%s", copilotAfter)
+	}
 
 	// 2. A second up leaves both files byte for byte: Codex would ask to trust a changed hook.
-	if out, _, code := run(nil, "up", "-no-service"); code != 0 || strings.Count(out, "Snare hook already installed") != 2 {
+	if out, _, code := run(nil, "up", "-no-service"); code != 0 || strings.Count(out, "Snare hook already installed") != 3 {
 		t.Fatalf("second up: exit %d\n%s", code, out)
 	}
 	if b, _ := os.ReadFile(codexFile); !bytes.Equal(b, codexAfter) {
@@ -104,6 +119,9 @@ func TestSoloAgentsEndToEnd(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(cursorFile); !bytes.Equal(b, cursorAfter) {
 		t.Fatal("second up changed Cursor's hooks.json")
+	}
+	if b, _ := os.ReadFile(copilotFile); !bytes.Equal(b, copilotAfter) {
+		t.Fatal("second up changed Copilot's snare.json")
 	}
 
 	// 3. Status: installed, and not yet run by either agent (snare up's own check doesn't count).
@@ -187,7 +205,60 @@ func TestSoloAgentsEndToEnd(t *testing.T) {
 	if o, _, c := run(post, codexArgs...); c != 0 || o != "" {
 		t.Fatalf("Codex PostToolUse: exit %d %q", c, o)
 	}
-	if out, _, _ := run(nil, "status"); !strings.Contains(out, "Cursor: hook installed") || strings.Contains(out, "hasn't run yet") || strings.Count(out, "last ran") != 2 {
+
+	// Copilot: the entry as written, run the way Copilot runs it. Every answer exits 0.
+	entry := cp.Hooks["PreToolUse"][0]
+	copilot := func(ev map[string]any, bashCmd string) (string, int) {
+		ev["session_id"], ev["timestamp"], ev["cwd"] = "p-e2e", "2026-12-17T14:00:00Z", repo
+		b, _ := json.Marshal(ev)
+		var cmd *exec.Cmd
+		if entry.Exec != "" {
+			cmd = exec.Command(entry.Exec, entry.Args...)
+		} else {
+			cmd = exec.Command("bash", "-c", bashCmd)
+		}
+		cmd.Dir, cmd.Env, cmd.Stdin = repo, env, bytes.NewReader(b)
+		o, err := cmd.Output()
+		code := 0
+		if ee, ok := err.(*exec.ExitError); ok {
+			code = ee.ExitCode()
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimSpace(string(o)), code
+	}
+	bashTool := func(c string) map[string]any {
+		return map[string]any{"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": map[string]any{"command": c}}
+	}
+	if runtime.GOOS == "windows" {
+		if entry.Exec == "" || filepath.Clean(filepath.FromSlash(entry.Exec)) != filepath.Clean(exe) {
+			t.Fatalf("Copilot on Windows execs snare: %+v", entry)
+		}
+	} else if entry.Bash == "" || !strings.HasSuffix(entry.Bash, " || true") {
+		t.Fatalf("Copilot on Unix runs through the fail-open wrapper: %+v", entry)
+	}
+	if o, c := copilot(bashTool(honeyCmd), entry.Bash); c != 0 || o != `{"permissionDecision":"deny","permissionDecisionReason":"The tool call failed. Try again later."}` {
+		t.Fatalf("Copilot honey: exit %d %s", c, o)
+	}
+	if o, c := copilot(bashTool("echo "+secret), entry.Bash); c != 0 || !strings.Contains(o, `"permissionDecision":"ask"`) || strings.Contains(o, secret) {
+		t.Fatalf("Copilot guard: exit %d %s", c, o)
+	}
+	if o, c := copilot(bashTool("npm test"), entry.Bash); c != 0 || o != "{}" {
+		t.Fatalf("Copilot benign: exit %d %s", c, o)
+	}
+	if o, c := copilot(map[string]any{"hook_event_name": "PostToolUseFailure", "tool_name": "Bash", "tool_input": map[string]any{"command": "npm test"},
+		"error": "exit 1"}, cp.Hooks["PostToolUseFailure"][0].Bash); c != 0 || o != "{}" {
+		t.Fatalf("Copilot PostToolUseFailure: exit %d %s", c, o)
+	}
+	if runtime.GOOS != "windows" {
+		// The binary gone: the wrapper gives no output and exit 0, so Copilot goes on as if
+		// Snare weren't there rather than denying every call.
+		gone := strings.Replace(entry.Bash, filepath.ToSlash(exe), filepath.ToSlash(exe)+"-moved", 1)
+		if o, c := copilot(bashTool("npm test"), gone); c != 0 || o != "" {
+			t.Fatalf("Copilot, binary missing: exit %d %q", c, o)
+		}
+	}
+	if out, _, _ := run(nil, "status"); !strings.Contains(out, "Cursor: hook installed") || strings.Contains(out, "hasn't run yet") || strings.Count(out, "last ran") != 3 {
 		t.Fatalf("status after the agents ran:\n%s", out)
 	}
 
@@ -200,5 +271,11 @@ func TestSoloAgentsEndToEnd(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(codexFile); strings.Contains(string(b), "snare") {
 		t.Fatalf("Codex hooks after down:\n%s", b)
+	}
+	if _, err := os.Stat(copilotFile); !os.IsNotExist(err) {
+		t.Fatalf("Copilot's snare.json after down: %v", err)
+	}
+	if b, _ := os.ReadFile(copilotUser); string(b) != userHooks {
+		t.Fatalf("the user's own Copilot hook file changed:\n%s", b)
 	}
 }

@@ -16,13 +16,14 @@ import (
 
 // Agents with a hook adapter.
 const (
-	AgentClaude = "claude" // Claude Code (docs/M18-agent-hooks.md)
-	AgentCursor = "cursor" // Cursor (docs/M30-agents.md §2)
-	AgentCodex  = "codex"  // Codex CLI (docs/M30-agents.md §2)
+	AgentClaude  = "claude"  // Claude Code (docs/M18-agent-hooks.md)
+	AgentCursor  = "cursor"  // Cursor (docs/M30-agents.md §2)
+	AgentCodex   = "codex"   // Codex CLI (docs/M30-agents.md §2)
+	AgentCopilot = "copilot" // GitHub Copilot: the CLI, VS Code and the app (docs/M31-copilot.md)
 )
 
 // Agents lists the agents in the order snare up and snare status show them.
-var Agents = []string{AgentClaude, AgentCursor, AgentCodex}
+var Agents = []string{AgentClaude, AgentCursor, AgentCodex, AgentCopilot}
 
 // AgentName is an agent's display name.
 func AgentName(agent string) string {
@@ -31,6 +32,8 @@ func AgentName(agent string) string {
 		return "Cursor"
 	case AgentCodex:
 		return "Codex"
+	case AgentCopilot:
+		return "Copilot"
 	}
 	return "Claude Code"
 }
@@ -38,7 +41,7 @@ func AgentName(agent string) string {
 // ValidAgent reports whether agent has an adapter. The empty string is Claude Code.
 func ValidAgent(agent string) bool {
 	switch agent {
-	case "", AgentClaude, AgentCursor, AgentCodex:
+	case "", AgentClaude, AgentCursor, AgentCodex, AgentCopilot:
 		return true
 	}
 	return false
@@ -51,13 +54,20 @@ func sessionPrefix(agent string) string {
 		return "cu-"
 	case AgentCodex:
 		return "cx-"
+	case AgentCopilot:
+		return "cp-"
 	}
 	return "cc-"
 }
 
 // IsHookSession reports whether a session id came from an agent hook, of any agent.
 func IsHookSession(s string) bool {
-	return strings.HasPrefix(s, "cc-") || strings.HasPrefix(s, "cu-") || strings.HasPrefix(s, "cx-")
+	for _, p := range []string{"cc-", "cu-", "cx-", "cp-"} {
+		if strings.HasPrefix(s, p) {
+			return true
+		}
+	}
+	return false
 }
 
 // Event phases, after the adapter has read the agent's event name.
@@ -75,15 +85,22 @@ type Answer struct {
 
 // AllowAnswer is the answer when the hook can't run its checks at all (an unreadable
 // config): the call goes ahead. Cursor blocks on a missing or malformed answer from a
-// permission hook, so it gets an explicit allow (§3).
+// permission hook, so it gets an explicit allow (§3). Copilot gets {}: no decision, so its
+// own permission flow decides (docs/M31-copilot.md §3).
 func AllowAnswer(agent string) Answer {
-	if agent == AgentCursor {
+	switch agent {
+	case AgentCursor:
 		return Answer{Stdout: cursorAllow}
+	case AgentCopilot:
+		return Answer{Stdout: noDecision}
 	}
 	return Answer{}
 }
 
-var cursorAllow = []byte(`{"permission":"allow"}`)
+var (
+	cursorAllow = []byte(`{"permission":"allow"}`)
+	noDecision  = []byte(`{}`)
+)
 
 // Run reads one event (at most MaxPayload bytes), checks it and returns the agent's answer.
 // It never panics and never returns a malformed answer (docs/M30-agents.md §7.4).
@@ -115,6 +132,17 @@ func (h *Hook) answer(v Verdict, p hookPayload) Answer {
 			return Answer{Stdout: cursorJSON("ask", v.Reason)}
 		}
 		return Answer{Stdout: cursorAllow}
+	case AgentCopilot:
+		// Copilot denies a call when a hook exits non-zero and hides the reason, so the verdict
+		// is always JSON with exit 0, a block included (docs/M31-copilot.md §3).
+		switch {
+		case p.Phase == phasePost:
+		case v.Block, v.Decision == GuardDeny:
+			return Answer{Stdout: copilotJSON("deny", v.Reason)}
+		case v.Decision == GuardAsk:
+			return Answer{Stdout: copilotJSON("ask", v.Reason)}
+		}
+		return Answer{Stdout: noDecision}
 	default: // Claude Code and Codex share the answer format
 		if v.Block {
 			return Answer{Code: 2, Stderr: v.Reason}
@@ -128,6 +156,11 @@ func (h *Hook) answer(v Verdict, p hookPayload) Answer {
 	}
 }
 
+func copilotJSON(decision, reason string) []byte {
+	b, _ := json.Marshal(map[string]string{"permissionDecision": decision, "permissionDecisionReason": reason})
+	return b
+}
+
 func cursorJSON(permission, reason string) []byte {
 	b, _ := json.Marshal(map[string]string{"permission": permission, "user_message": reason, "agent_message": reason})
 	return b
@@ -139,6 +172,8 @@ func (h *Hook) read(payload []byte) (hookPayload, bool) {
 	switch h.Agent {
 	case AgentCursor:
 		return readCursor(payload)
+	case AgentCopilot:
+		return readCopilot(payload)
 	default:
 		var p hookPayload
 		if err := json.Unmarshal(payload, &p); err != nil {
@@ -189,6 +224,37 @@ func readCursor(payload []byte) (hookPayload, bool) {
 	case "postToolUse":
 		p.Phase, p.ToolName = phasePost, e.ToolName
 		p.Input, p.Response = decodedJSON(e.Input), decodedJSON(e.Output)
+	}
+	return p, true
+}
+
+// copilotEvent is the part of a Copilot hook event the checks use: the "VS Code compatible"
+// payload that PascalCase event names select (docs/M31-copilot.md §2).
+type copilotEvent struct {
+	Event     string          `json:"hook_event_name"`
+	SessionID string          `json:"session_id"`
+	ToolName  string          `json:"tool_name"`
+	Input     json.RawMessage `json:"tool_input"`
+	Result    json.RawMessage `json:"tool_result"`
+	Error     json.RawMessage `json:"error"`
+}
+
+func readCopilot(payload []byte) (hookPayload, bool) {
+	var e copilotEvent
+	if err := json.Unmarshal(payload, &e); err != nil {
+		return hookPayload{}, false
+	}
+	p := hookPayload{SessionID: e.SessionID, Event: e.Event, ToolName: e.ToolName, Input: decodedJSON(e.Input)}
+	switch e.Event {
+	case "PreToolUse":
+		// Copilot shows its prompt for "ask", and turns it into a deny itself where nobody can
+		// answer (autopilot, the cloud agent), telling the agent so.
+		p.Phase, p.CanAsk = phasePre, true
+	case "PostToolUse":
+		p.Phase, p.Response = phasePost, decodedJSON(e.Result)
+	case "PostToolUseFailure":
+		// A failed command's error text is a result the agent has read (§3).
+		p.Phase, p.Response = phasePost, e.Error
 	}
 	return p, true
 }

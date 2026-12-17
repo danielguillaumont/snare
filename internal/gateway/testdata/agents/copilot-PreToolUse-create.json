@@ -1,0 +1,8 @@
+{
+  "hook_event_name": "PreToolUse",
+  "session_id": "5d1c8e2a-9b47-4f03-a6e1-7c2f0b9d3e84",
+  "timestamp": "2026-12-17T14:03:20.007Z",
+  "cwd": "/project",
+  "tool_name": "Write",
+  "tool_input": { "path": "/project/NOTES.md", "file_text": "release notes draft" }
+}

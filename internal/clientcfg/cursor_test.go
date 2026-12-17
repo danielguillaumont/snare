@@ -3,7 +3,9 @@ package clientcfg
 import (
 	"bytes"
 	"encoding/json"
+	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -157,5 +159,47 @@ func TestCodexInstallRoundTrip(t *testing.T) {
 	back, n, err := UninstallHooks(out)
 	if err != nil || n != 2 || string(back) != userCodexHooks {
 		t.Fatalf("undo removed %d (%v):\n%s", n, err, back)
+	}
+}
+
+// docs/M31-copilot.md §5: Snare's own file, the same bytes every run, read back exactly.
+func TestCopilotHookFile(t *testing.T) {
+	snare, cfg := `C:\Program Files\snare\snare.exe`, `C:\Users\dev\.snare\solo\claude-code-hook.json`
+	for _, goos := range []string{"linux", "darwin", "windows"} {
+		b := CopilotHookFile(snare, cfg, goos)
+		if !bytes.Equal(b, CopilotHookFile(snare, cfg, goos)) {
+			t.Fatal("not stable")
+		}
+		var f struct {
+			Version int                                     `json:"version"`
+			Hooks   map[string][]map[string]json.RawMessage `json:"hooks"`
+		}
+		if err := json.Unmarshal(b, &f); err != nil || f.Version != 1 || len(f.Hooks) != 3 {
+			t.Fatalf("%s: %v %s", goos, err, b)
+		}
+		for _, ev := range []string{"PreToolUse", "PostToolUse", "PostToolUseFailure"} {
+			e := f.Hooks[ev][0]
+			if string(e["type"]) != `"command"` || string(e["timeoutSec"]) != "10" {
+				t.Fatalf("%s %s: %s", goos, ev, b)
+			}
+			_, hasExec := e["exec"]
+			_, hasBash := e["bash"]
+			if hasExec == hasBash || hasExec != CopilotFailsClosed(goos) {
+				t.Fatalf("%s %s: exec %v bash %v", goos, ev, hasExec, hasBash)
+			}
+		}
+		if goos != "windows" && !strings.Contains(string(b), `|| true"`) {
+			t.Fatalf("%s: no fail-open wrapper: %s", goos, b)
+		}
+		s, c, ok := CopilotHookCommand(b)
+		if !ok || s != filepath.ToSlash(snare) || c != filepath.ToSlash(cfg) || !IsCopilotHookFile(b) {
+			t.Fatalf("%s: read back %q %q %v", goos, s, c, ok)
+		}
+	}
+	for _, other := range []string{``, `{}`, `{"version":1,"hooks":{"PreToolUse":[{"type":"command","bash":"./audit.sh"}]}}`,
+		string(bytes.Replace(CopilotHookFile(snare, cfg, "linux"), []byte("-agent copilot"), []byte("-agent codex"), 1))} {
+		if IsCopilotHookFile([]byte(other)) {
+			t.Fatalf("someone else's file taken for Snare's: %s", other)
+		}
 	}
 }

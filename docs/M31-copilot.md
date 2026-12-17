@@ -188,9 +188,48 @@ a real session".
 
 ## Results
 
-*To be written after the build.*
+All on branch `m31-copilot`, 2026-12-17, on a Windows laptop (i7-11370H); CI runs the same
+tests on Linux, macOS and Windows. Copilot was not installed and no model was run.
+
+| Exit criterion | Evidence | Result |
+|---|---|---|
+| 1. Fixtures from the docs | 5 events in `internal/gateway/testdata/agents/`, sources and date in its README: `PreToolUse` for `Bash`, `Write` and an MCP tool, `PostToolUse`, `PostToolUseFailure`. `TestAgentFixturesParse`. Every answer is checked to hold only `permissionDecision` and `permissionDecisionReason`, a reason with every ask or deny, and never `"allow"` (`copilotWellFormed`) | Met |
+| 2. Same verdicts | Copilot joins `TestAgentsGiveTheSameVerdicts`: one exposure warning on the read; egress blocked in a shell command, a write, an MCP call and a web fetch, one callback each; guard asks, denies or logs per §6 with 0 callbacks. `TestAgentsBenignSessions`: 14 benign calls and 8 shell results carrying the user's secret, guard in `deny`: **0 matches, 0 callbacks**. `TestCopilotFailureResultIsExposure`: a honey value in a `PostToolUseFailure` error gives one exposure warning, session `cp-…` | Met |
+| 3. Exit 0, always | `TestCopilotAlwaysExitsZero`: every fixture and malformed seed, an oversized event, a honey write and a forced panic. `TestAgentAnswersAlwaysWellFormed`: **2,804 runs** of random, truncated and honey-carrying events, 700 through each of the four adapters; for Copilot every answer exited 0 with a well-formed JSON object. `TestCopilotHookCLI`, with the real binary: no `-config`, a missing config, a broken config and an unknown flag each answer `{}` with exit 0. `TestCopilotBlocksWithJSONNotExitCodes`: a honey call is `{"permissionDecision":"deny","permissionDecisionReason":"The tool call failed. Try again later."}` with exit 0 | Met |
+| 4. Degraded but correct | `TestCopilotDegradedButCorrect`: the state file under a path that can't be a directory, the callback on a closed port: a honey call still denied, guard still asks, a benign call `{}`, a tool result `{}` | Met |
+| 5. The wrapper's cost | `TestCopilotHookCLI`, 20 runs each after a warm-up, the median of each. Windows: snare directly **22.2 ms**, through `powershell.exe -NoProfile` **234.8 ms**: the wrapper adds **212.6 ms**, over the 100 ms bar. A first measurement with a separate script gave 19.8 ms and 233.2 ms. **So the Windows entry uses `exec` and fails closed**, as §3 set out; `snare status` and INTEGRATIONS say so. Only Windows PowerShell 5.1 was installed; PowerShell 7 was not measured. With the binary missing, the PowerShell wrapper gave empty output and exit 0. On CI's Windows runner: 17.1 ms and 190.4 ms, the wrapper adding 173.3 ms. On CI, the `bash` wrapper added **1.0 ms** on Linux (3.3 ms → 4.3 ms) and **3.6 ms** on macOS arm64 (9.5 ms → 13.1 ms), so macOS and Linux keep it | Met |
+| 6. Parallel calls | `TestCopilotParallelCalls`: 4 honey `PreToolUse` and 4 honey-carrying `PostToolUse` events for four tools, in one session, at once: 4 denies, 4 `{}`, the state file valid JSON, **4 of 4 exposure warnings** | Met |
+| 7. Install round trip | `TestCopilotHookFile`: the file is the same bytes on every run, has the three events with `timeoutSec: 10`, `bash` with `\|\| true` on macOS and Linux and `exec` on Windows, and reads back to the same binary and config; someone else's file, or one for another agent, is never taken for Snare's. `TestSoloAgentsEndToEnd`, real binary, temporary home: `snare up` writes `snare.json` and verifies the installed entry; a second `up` leaves it byte-identical; the entry, run the way Copilot runs it, denies a honey call, asks for a guarded value and answers `{}` to a benign call and to a failure; on macOS and Linux the wrapper with the binary moved answers nothing with exit 0; `status` shows Copilot's last run; `down` deletes `snare.json` and leaves the user's `audit.json` beside it untouched | Met |
+| 8. Docs | INTEGRATIONS: Copilot in the agent table, the exit-0 and Windows notes, the sandbox; README; the threat model names Copilot's cloud agent and the sandbox. The site and social card describe the released v0.15.0 and change with the next release (changelog) | Met for the repository docs |
+
+Reading a Copilot event costs **1.4–1.7 µs** (`BenchmarkAgentRead`, 3 runs), against Codex's
+1.3–1.4 µs on the same run. The whole no-match check (`BenchmarkHookNoMatch`) was
+5.1–5.2 µs, against 4.9–5.6 µs in M30.
+
+**The suite can fail.** With a Copilot block answered by exit 2, as in Claude Code, five
+gateway tests and the end-to-end test fail. With `PostToolUseFailure`'s `error` dropped,
+`TestAgentFixturesParse` and `TestCopilotFailureResultIsExposure` fail.
+
+The CI numbers are from the `solo` jobs of
+[run 50173163669](https://github.com/danielguillaumont/snare/actions/runs/50173163669), which
+print `TestCopilotHookCLI`'s medians.
+
+**Not covered:**
+- A real Copilot session, with the sandbox off and on: the hand check in §7. Until then the
+  docs say the hook is tested with the docs' payloads.
+- The tool arguments in the fixtures (`file_text` for a create, an MCP tool's name) are
+  illustrative: the reference lists the event fields, not each tool's. Snare checks every
+  string in `tool_input`, whatever the field is called.
+- How Copilot starts a `powershell` entry (with or without a profile) isn't documented; the
+  measurement used `-NoProfile`, the cheaper case. It didn't decide anything: even that case
+  was over the bar.
 
 ## Changelog
 
 - 2026-12-17: design registered. The Windows wrapper bar (100 ms median, §3) is fixed here,
   before the measurement.
+- 2026-12-17, during the build, before the results:
+  - **§5, `snare up`'s check.** On macOS and Linux it runs the installed entry through `bash`
+    with the wrapper, as Copilot does, and expects `{}`.
+  - **§7.8, the site and the social card.** They describe the released version, so they gain
+    Copilot with the next release rather than now. The README says Copilot is on `main`.

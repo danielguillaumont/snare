@@ -36,7 +36,7 @@ func runHook(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs.SetOutput(io.Discard)
 	config := fs.String("config", "", "hook config written by snare plant hook")
 	verbose := fs.Bool("v", false, "log to stderr (the agent may show it)")
-	agent := fs.String("agent", gateway.AgentClaude, "the agent running the hook: claude, cursor or codex (docs/M30-agents.md)")
+	agent := fs.String("agent", gateway.AgentClaude, "the agent running the hook: claude, cursor, codex or copilot (docs/M30-agents.md, docs/M31-copilot.md)")
 	if fs.Parse(args) != nil || *config == "" || !gateway.ValidAgent(*agent) {
 		fmt.Fprintln(stderr, "usage of snare hook (run by the agent, event JSON on stdin):")
 		fs.SetOutput(stderr)
@@ -72,13 +72,13 @@ func write(a gateway.Answer, stdout, stderr io.Writer) int {
 // hookInstallCmd adds Snare's hook to a Claude Code settings file, or removes it with -undo.
 func hookInstallCmd(args []string, out io.Writer) error {
 	fs := flag.NewFlagSet("hook install", flag.ExitOnError)
-	settings := fs.String("settings", "", "the agent's hook file (default ~/.claude/settings.json, ~/.cursor/hooks.json or $CODEX_HOME/hooks.json)")
+	settings := fs.String("settings", "", "the agent's hook file (default ~/.claude/settings.json, ~/.cursor/hooks.json, $CODEX_HOME/hooks.json or $COPILOT_HOME/hooks/snare.json)")
 	config := fs.String("config", "", "hook config written by snare plant hook")
-	agent := fs.String("agent", gateway.AgentClaude, "claude, cursor or codex (docs/M30-agents.md)")
+	agent := fs.String("agent", gateway.AgentClaude, "claude, cursor, codex or copilot (docs/M30-agents.md, docs/M31-copilot.md)")
 	undo := fs.Bool("undo", false, "remove Snare's hook entries")
 	_ = fs.Parse(args)
 	if !gateway.ValidAgent(*agent) {
-		return fmt.Errorf("-agent %q: want claude, cursor or codex", *agent)
+		return fmt.Errorf("-agent %q: want claude, cursor, codex or copilot", *agent)
 	}
 	if *settings == "" {
 		home, err := os.UserHomeDir()
@@ -94,6 +94,8 @@ func hookInstallCmd(args []string, out io.Writer) error {
 				dir = filepath.Join(home, ".codex")
 			}
 			*settings = filepath.Join(dir, "hooks.json")
+		case gateway.AgentCopilot:
+			*settings = filepath.Join(copilotDir(home), "hooks", clientcfg.CopilotHookFileName)
 		default:
 			*settings = filepath.Join(home, ".claude", "settings.json")
 		}

@@ -1,0 +1,9 @@
+{
+  "hook_event_name": "PostToolUseFailure",
+  "session_id": "5d1c8e2a-9b47-4f03-a6e1-7c2f0b9d3e84",
+  "timestamp": "2026-12-17T14:03:41.204Z",
+  "cwd": "/project",
+  "tool_name": "Bash",
+  "tool_input": { "command": "npm run deploy" },
+  "error": "Command failed with exit code 1: missing DEPLOY_TOKEN"
+}
