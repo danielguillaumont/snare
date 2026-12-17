@@ -237,12 +237,34 @@ func (g *Gateway) Run(ctx context.Context, clientIn io.Reader, clientOut io.Writ
 	return err
 }
 
+// maxLine bounds one MCP message on stdio (docs/M27-hardening.md §3). Tool results can be
+// large (file contents, images), so the bound is generous; it exists so a peer that never
+// sends a newline can't make the gateway buffer without limit.
+const maxLine = 32 << 20
+
+// ErrLineTooLong ends a session whose peer sent a message over maxLine.
+var ErrLineTooLong = errors.New("gateway: MCP message over the size limit; session ended")
+
 // eachLine calls fn with every newline-terminated line of r, newline included, and with a
-// final unterminated line if there is one.
-func eachLine(r io.Reader, fn func([]byte) error) error {
+// final unterminated line if there is one. A line over maxLine is an error.
+func eachLine(r io.Reader, fn func([]byte) error) error { return eachLineMax(r, maxLine, fn) }
+
+func eachLineMax(r io.Reader, maxLine int, fn func([]byte) error) error {
 	br := bufio.NewReaderSize(r, 64<<10)
 	for {
-		line, err := br.ReadBytes('\n')
+		var line []byte
+		var err error
+		for {
+			var part []byte
+			part, err = br.ReadSlice('\n')
+			if len(line)+len(part) > maxLine {
+				return ErrLineTooLong
+			}
+			line = append(line, part...)
+			if !errors.Is(err, bufio.ErrBufferFull) {
+				break
+			}
+		}
 		if len(line) > 0 {
 			if ferr := fn(line); ferr != nil {
 				return ferr

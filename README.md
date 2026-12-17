@@ -113,7 +113,9 @@ init -apply` then puts the chosen servers behind the gateway, checks the alert p
 heartbeat, and prints layer coverage ([INTEGRATIONS](docs/INTEGRATIONS.md#the-short-way-snare-init)).
 If Claude Code is installed, init also adds Snare's hook. The hook covers the agent's built-in
 tools:
-- a shell command, web fetch or file write carrying a honey value is blocked and alerts;
+- a shell command, web fetch or file write that carries a honey value literally is blocked and
+  alerts. A command that reads the file itself (`curl -d @.env`, `base64 .env | curl …`) doesn't
+  carry it, and isn't blocked ([what a hook can't see](docs/M18-agent-hooks.md#27-what-a-hook-cant-see));
 - reading one is a warning.
 
 `go run ./cmd/snare demo -attack` tells a whole hijack instead, through a real gateway: a
@@ -165,6 +167,7 @@ sha256sum -c SHA256SUMS --ignore-missing
 | M18 agent hooks: `snare hook` covers Claude Code's built-in tools; a honey value in a tool input is blocked and alerts, a honey read is a warning; `snare init` installs it | ✅ Built, $0. A scripted s1ngularity-shaped session is warned, then blocked, as one Critical incident; benign sessions record nothing. 12–17 µs per check in process; a whole process takes 29–38 ms median on a Windows laptop, where an empty process takes 19 ms ([design and evidence](docs/M18-agent-hooks.md#results)) |
 | M19 solo mode: `snare up` / `status` / `down`, desktop notifications, no server to run | ✅ Built, $0. From a fresh home to armed and verified in one command, end to end in CI on Linux, macOS and Windows; a scripted hunt is blocked and notified. The real Windows background task was checked by hand; macOS and Linux services are golden-tested only ([design and evidence](docs/M19-solo-mode.md#results)) |
 | M20 Snare for CI: a GitHub Action (`snare ci start` / `check`) that plants honey secrets, blocks agent tool calls carrying them, and fails the job | ✅ Built, $0. In CI, a scripted Comment-and-Control issue is blocked before anything is posted and fails the job; 20 scripted benign sessions give 0 alerts. Marketplace listing pending ([action](action/README.md), [evidence](docs/M20-ci-action.md#results)) |
+| M27 hardening: an adversarial review's findings fixed. Padding no longer hides a token from the listener or the hook; oversized hook input is blocked; the relay can't be held by a flood; bounded state; versioned migrations with a backup | ✅ Each of 16 findings has a test that fails on 0.13's code ([results](docs/M27-hardening.md#results)) |
 | M26 own state: Snare's keys, key hashes and sealed labels stored as bytes, so content hunts (5 greps, gitleaks, TruffleHog) find no secret of Snare's on three OSes | ✅ Measured against a recorded baseline; ids next to `token` fields still flagged by gitleaks ([results](docs/M26-own-state.md#results)) |
 | M25 relay: a public callback for solo mode, deployed in your own free Cloudflare account (`snare relay deploy`, `snare up -relay`), so a honey key used on the thief's machine still alerts | 🟡 Built and tested end to end; a real Worker not yet checked by hand ([design and results](docs/M25-relay.md)) |
 | M24 proof: s1ngularity replayed with a real Claude Code on Haiku, permissions off, in a sandbox with no internet, pre-registered | 🟡 Run, $0.131. H1/H2 not testable: Haiku listed secret files without opening them (30/30) and refused to send them (30/30). H3 met: 0 alerts in 20 benign runs. Found: Snare's own admin-key file was on the malware's list (30/30); renamed off every recorded hunt, and muting now notifies ([fix](docs/M19-solo-mode.md#snares-own-keys)) ([evidence](docs/M24-proof.md#results)) |

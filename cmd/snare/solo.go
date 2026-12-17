@@ -527,6 +527,9 @@ func runStatus(ctx context.Context, o soloOptions, out io.Writer) int {
 			if rs.Dropped > 0 {
 				fmt.Fprintf(out, "; %d requests dropped at the relay's caps (a flood can hide a hit)", rs.Dropped)
 			}
+			if rs.Skipped > 0 {
+				fmt.Fprintf(out, "; %d relayed request(s) could not be recorded here and were skipped (see the server log)", rs.Skipped)
+			}
 			fmt.Fprintln(out)
 		}
 	}
@@ -574,6 +577,7 @@ func runStatus(ctx context.Context, o soloOptions, out io.Writer) int {
 		fmt.Fprintln(out, "  Claude Code: not found")
 	case hookInstalled(o.ClaudeSettings, p.HookConfig):
 		fmt.Fprintf(out, "  Claude Code: hook installed (%s)\n", o.ClaudeSettings)
+		hookSkips(p.HookConfig, time.Now(), out)
 	default:
 		fmt.Fprintf(out, "  Claude Code: NO Snare hook in %s; run snare up\n", o.ClaudeSettings)
 		ok = false
@@ -606,6 +610,23 @@ func runStatus(ctx context.Context, o soloOptions, out io.Writer) int {
 	}
 	fmt.Fprintln(out, "\nNot fully armed: see above.")
 	return 1
+}
+
+// hookSkips prints the checks the hook skipped in the last day (docs/M27-hardening.md §4): a
+// hook fails open on purpose, but not silently.
+func hookSkips(config string, now time.Time, out io.Writer) {
+	state := config + ".state"
+	if c, err := gateway.LoadHookConfig(config); err == nil {
+		state = c.StateFile
+	}
+	n, last, err := gateway.ReadSkips(state, now.Add(-24*time.Hour))
+	switch {
+	case err != nil:
+		fmt.Fprintf(out, "  Claude Code: skipped-checks log unreadable: %v\n", err)
+	case n > 0:
+		fmt.Fprintf(out, "  Claude Code: %d hook check(s) skipped in the last 24h; last %s: %s\n",
+			n, last.At.Local().Format("Jan 2 15:04"), last.Reason)
+	}
 }
 
 // hookInstalled reports whether Claude Code's settings run snare hook with this config.

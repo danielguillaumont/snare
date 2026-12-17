@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -12,7 +13,6 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
-
 )
 
 var quiet = slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -51,6 +51,25 @@ func TestDedupWindow(t *testing.T) {
 	}
 	if !d.Allow("other", t0) {
 		t.Fatal("different key must pass")
+	}
+}
+
+// docs/M27-hardening.md §3: spoofed DNS sources can make every key new. Memory stays bounded
+// and each check is O(1); the old map grew past its 10k mark and scanned itself per call.
+func TestDedupBoundedUnderFlood(t *testing.T) {
+	d := NewDedup(time.Hour)
+	t0 := time.Unix(1000, 0)
+	if !d.Allow("real", t0) {
+		t.Fatal("first touch suppressed")
+	}
+	for i := 0; i < 5*dedupGeneration; i++ {
+		d.Allow(fmt.Sprintf("spoof-%d", i), t0)
+		if i == dedupGeneration/2 && d.Allow("real", t0) {
+			t.Fatal("repeat inside the window passed during the flood")
+		}
+	}
+	if n := d.size(); n > 2*dedupGeneration {
+		t.Fatalf("dedup holds %d keys, bound is %d", n, 2*dedupGeneration)
 	}
 }
 

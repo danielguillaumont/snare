@@ -623,6 +623,10 @@ func (a *API) testSink(w http.ResponseWriter, r *http.Request) {
 			store.Event{ID: 0, TenantID: v.TenantID(), TokenID: "test", Channel: "test", SourceIP: "192.0.2.1", At: time.Now().UTC()})
 		al.SeverityID, al.Severity = 1, "Informational"
 		if err := s.Send(r.Context(), al); err != nil {
+			var se *alert.StatusError
+			if errors.As(err, &se) && a.Log != nil {
+				a.Log.Warn("sink test failed", "status", se.Code, "excerpt", se.Excerpt) // the operator's log only
+			}
 			writeJSON(w, http.StatusBadGateway, map[string]string{"error": "delivery failed: " + err.Error()})
 			return
 		}
@@ -642,14 +646,17 @@ type RelayInfo struct {
 
 // RelayStatus is GET /api/relay: whether this server polls a relay, and how that is going.
 type RelayStatus struct {
-	Configured   bool       `json:"configured"`
-	Host         string     `json:"host,omitempty"`
-	EverySeconds float64    `json:"every_seconds,omitempty"`
-	Cursor       int64      `json:"cursor"`
-	Dropped      int64      `json:"dropped"`
-	LastOK       *time.Time `json:"last_ok,omitempty"`
-	LastError    string     `json:"last_error,omitempty"`
-	LastErrorAt  *time.Time `json:"last_error_at,omitempty"`
+	Configured   bool    `json:"configured"`
+	Host         string  `json:"host,omitempty"`
+	EverySeconds float64 `json:"every_seconds,omitempty"`
+	Cursor       int64   `json:"cursor"`
+	Dropped      int64   `json:"dropped"`
+	// Skipped: envelopes given up on after failed replays; Retrying: failed tries of the next.
+	Skipped     int64      `json:"skipped"`
+	Retrying    int        `json:"retrying,omitempty"`
+	LastOK      *time.Time `json:"last_ok,omitempty"`
+	LastError   string     `json:"last_error,omitempty"`
+	LastErrorAt *time.Time `json:"last_error_at,omitempty"`
 	// Healthy: a poll succeeded within three intervals and nothing failed since.
 	Healthy bool `json:"healthy"`
 }
@@ -669,7 +676,7 @@ func (a *API) relayStatus(w http.ResponseWriter, r *http.Request) {
 		now = a.Now
 	}
 	out := RelayStatus{Configured: true, Host: a.Relay.Host, EverySeconds: a.Relay.Every.Seconds(), Cursor: st.Cursor,
-		Dropped: st.Dropped, LastError: st.LastError}
+		Dropped: st.Dropped, Skipped: st.Skipped, Retrying: st.ReplayFailures, LastError: st.LastError}
 	if !st.LastOK.IsZero() {
 		t := st.LastOK
 		out.LastOK = &t

@@ -48,6 +48,34 @@ func runs(text string, class *[256]bool, minLen, limit int) []string {
 	return out
 }
 
+// splitRuns makes one pass over text and returns, left to right, up to exactLimit maximal
+// runs of class bytes exactly n long (values that stand alone, as a pasted key does) and up
+// to longLimit runs longer than n. Scanners check the exact runs before sliding windows over
+// the long ones, so padding can't use up a budget ahead of a token (docs/M27-hardening.md §1).
+func splitRuns(text string, class *[256]bool, n, exactLimit, longLimit int) (exact, long []string) {
+	for i := 0; i < len(text); {
+		if !class[text[i]] {
+			i++
+			continue
+		}
+		j := i + 1
+		for j < len(text) && class[text[j]] {
+			j++
+		}
+		switch {
+		case j-i == n && len(exact) < exactLimit:
+			exact = append(exact, text[i:j])
+		case j-i > n && len(long) < longLimit:
+			long = append(long, text[i:j])
+		}
+		if len(exact) >= exactLimit && len(long) >= longLimit {
+			break
+		}
+		i = j
+	}
+	return exact, long
+}
+
 // v1Candidates returns up to limit leftmost, non-overlapping matches of snr[a-z2-7]{32}.
 func v1Candidates(text string, limit int) []string {
 	var out []string
@@ -72,3 +100,9 @@ func v1Candidates(text string, limit int) []string {
 	}
 	return out
 }
+
+// bodyScans are the two v2 body encodings: base32 and hex.
+var bodyScans = []struct {
+	class *[256]bool
+	n     int
+}{{&b32Class, b32Len}, {&hexClass, hexLen}}

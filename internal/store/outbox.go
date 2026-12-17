@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS deliveries (
 );
 CREATE INDEX IF NOT EXISTS deliveries_due ON deliveries(state, next_at);
 CREATE INDEX IF NOT EXISTS deliveries_tenant ON deliveries(tenant_id, id);
+CREATE INDEX IF NOT EXISTS deliveries_tenant_state ON deliveries(tenant_id, state);
 `
 
 // Delivery states.
@@ -40,6 +41,10 @@ const (
 
 // MaxPendingDeliveries bounds the outbox. Beyond it, events are still stored but not queued.
 var MaxPendingDeliveries = 100_000
+
+// MaxPendingPerTenant bounds one tenant's share, so a tenant whose sink never answers can't
+// shed every other tenant's alerts (docs/M27-hardening.md §3).
+var MaxPendingPerTenant = 10_000
 
 type Delivery struct {
 	ID        int64     `json:"id"`
@@ -153,11 +158,16 @@ func (s *Store) RecordHit(ctx context.Context, e Event, alert bool) (tok Token, 
 	}
 
 	if alert {
-		var pending int
-		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM deliveries WHERE state = ?`, DeliveryPending).Scan(&pending); err != nil {
+		var pending, mine int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM deliveries WHERE tenant_id = ? AND state = ?`, e.TenantID, DeliveryPending).Scan(&mine); err != nil {
 			return Token{}, Event{}, false, false, err
 		}
-		if pending < MaxPendingDeliveries {
+		if mine < MaxPendingPerTenant {
+			if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM deliveries WHERE state = ?`, DeliveryPending).Scan(&pending); err != nil {
+				return Token{}, Event{}, false, false, err
+			}
+		}
+		if mine < MaxPendingPerTenant && pending < MaxPendingDeliveries {
 			now := time.Now().UnixMilli()
 			if _, err := tx.ExecContext(ctx,
 				`INSERT INTO deliveries (event_id, tenant_id, sink_ref, state, next_at, created_at, updated_at) VALUES (?, ?, '', ?, ?, ?, ?)`,

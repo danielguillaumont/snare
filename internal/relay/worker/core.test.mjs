@@ -63,7 +63,7 @@ test("validate refuses fingerprintable or weak settings", () => {
 test("handle: identical answers, prefilter, poll", async () => {
   const db = memdb();
   const cfg = { urlPath: "/api/v2/", pollPath: "/" + "ab".repeat(16), key: "k".repeat(32) };
-  const store = { add: async (e) => core.add(db, e, T0, caps), after: async (c) => core.after(db, c, 500, T0) };
+  const store = { add: async (e) => core.add(db, e, T0, caps), ack: async (id) => core.ack(db, id), after: async (c) => core.after(db, c, 500, T0) };
   const base = "https://relay.example.net";
   const bodies = [];
   for (const [url, init] of [
@@ -86,4 +86,37 @@ test("handle: identical answers, prefilter, poll", async () => {
   assert.ok(!JSON.stringify(b).includes("SECRET"));
   const bad = await core.handle(new Request(base + cfg.pollPath + "?after=x", { headers: { Authorization: "Bearer " + cfg.key } }), cfg, store);
   assert.equal(bad.status, 400);
+});
+
+// docs/M27-hardening.md §2: the same cases as TestStoreAckDeletesAndPerSourceCap in Go.
+test("acknowledged polls delete; one source can't fill the day", () => {
+  const db = memdb();
+  const c = { maxStored: 10, maxPerDay: 100, maxPerSource: 3 };
+  for (let i = 0; i < 5; i++) core.add(db, { path: "/flood", ip: "198.51.100.7" }, T0, c);
+  for (const ip of ["203.0.113.1", "2001:db8:1:2:aaaa::1", "2001:db8:1:2:bbbb::2", "2001:db8:1:3::1"]) {
+    core.add(db, { path: "/hit", ip }, T0, c);
+  }
+  let b = core.after(db, 0, 100, T0);
+  assert.equal(b.envelopes.length, 7);
+  assert.equal(b.dropped, 2);
+  for (let i = 0; i < 3; i++) core.add(db, { path: "/v6", ip: "2001:db8:1:2::" + "abc"[i] }, T0, c);
+  b = core.after(db, 0, 100, T0);
+  assert.equal(b.envelopes.length, 8);
+  assert.equal(b.dropped, 4);
+  const last = b.envelopes.at(-1).id;
+  core.ack(db, last);
+  assert.equal(core.after(db, 0, 100, T0).envelopes.length, 0);
+  core.add(db, { path: "/next", ip: "192.0.2.50" }, T0, c);
+  b = core.after(db, last, 100, T0);
+  assert.equal(b.envelopes.length, 1);
+  assert.ok(b.envelopes[0].id > last);
+  assert.ok(core.add(db, { path: "/flood", ip: "198.51.100.7" }, T0 + 24 * 3600e3, c), "source cap resets daily");
+});
+
+test("sourceKey groups IPv6 by /64", () => {
+  assert.equal(core.sourceKey("2001:db8:1:2::a"), core.sourceKey("2001:0db8:0001:0002:ffff::1"));
+  assert.notEqual(core.sourceKey("2001:db8:1:2::a"), core.sourceKey("2001:db8:1:3::a"));
+  assert.equal(core.sourceKey("::1"), "0:0:0:0::/64");
+  assert.equal(core.sourceKey("203.0.113.1"), "203.0.113.1");
+  assert.equal(core.sourceKey(""), "");
 });

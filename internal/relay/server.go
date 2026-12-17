@@ -29,6 +29,9 @@ func NewServer(cfg Config, st *Store, log *slog.Logger) (*Server, error) {
 	if cfg.MaxPerDay > 0 {
 		st.MaxPerDay = cfg.MaxPerDay
 	}
+	if cfg.MaxPerSource > 0 {
+		st.MaxPerSource = cfg.MaxPerSource
+	}
 	if log == nil {
 		log = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}
@@ -74,6 +77,13 @@ func (s *Server) poll(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		after = n
+	}
+	if after > 0 {
+		if err := s.st.Ack(r.Context(), after); err != nil {
+			s.log.Error("relay: ack", "err", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
 	}
 	b, err := s.st.After(r.Context(), after, MaxBatch)
 	if err != nil {

@@ -275,32 +275,47 @@ type Sink interface {
 
 // Dedup suppresses repeat alerts for the same token, channel and source within a window.
 // DNS resolvers retry and fan out, so one touch can produce many queries.
+//
+// Keys live in two generations, like the listener's limiter table: when the current one is
+// full it becomes the previous one and the old previous one is dropped whole. Memory is
+// bounded and each check is O(1) under a flood of new keys (spoofed DNS sources). A flood
+// big enough to cycle twice inside the window can let a repeat through: it errs toward
+// alerting (docs/M27-hardening.md §3).
 type Dedup struct {
-	window time.Duration
-	mu     sync.Mutex
-	last   map[string]time.Time
+	window    time.Duration
+	mu        sync.Mutex
+	cur, prev map[string]time.Time
 }
 
+// dedupGeneration bounds Dedup at 2 × dedupGeneration keys.
+const dedupGeneration = 10_000
+
 func NewDedup(window time.Duration) *Dedup {
-	return &Dedup{window: window, last: map[string]time.Time{}}
+	return &Dedup{window: window, cur: map[string]time.Time{}}
 }
 
 // Allow reports whether an alert for key at time now should be sent.
 func (d *Dedup) Allow(key string, now time.Time) bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if t, ok := d.last[key]; ok && now.Sub(t) < d.window {
+	t, ok := d.cur[key]
+	if !ok {
+		t, ok = d.prev[key]
+	}
+	if ok && now.Sub(t) < d.window {
 		return false
 	}
-	d.last[key] = now
-	if len(d.last) > 10_000 { // bound memory under a flood
-		for k, t := range d.last {
-			if now.Sub(t) >= d.window {
-				delete(d.last, k)
-			}
-		}
+	if len(d.cur) >= dedupGeneration {
+		d.prev, d.cur = d.cur, make(map[string]time.Time, dedupGeneration)
 	}
+	d.cur[key] = now
 	return true
+}
+
+func (d *Dedup) size() int {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return len(d.cur) + len(d.prev)
 }
 
 func truncate(s string, n int) string {

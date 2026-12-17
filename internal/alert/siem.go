@@ -13,8 +13,27 @@ import (
 	"time"
 )
 
-// postJSON sends body and treats any non-2xx as an error, keeping a short excerpt of the
-// response for the log. Sink secrets travel in headers only, never in URLs or errors.
+// StatusError is a sink's non-2xx answer. Its message is the status code only: a sink test
+// answers the API caller, and echoing the body would make the test endpoint a way to read
+// internal services when private targets are allowed (docs/M27-hardening.md §3). The
+// excerpt is for the server's own log.
+type StatusError struct {
+	Code    int
+	Excerpt string
+}
+
+func (e *StatusError) Error() string { return fmt.Sprintf("status %d", e.Code) }
+
+func statusError(resp *http.Response) error {
+	excerpt, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+	if resp.StatusCode >= 200 && resp.StatusCode <= 299 {
+		return nil
+	}
+	return &StatusError{Code: resp.StatusCode, Excerpt: strings.TrimSpace(string(excerpt))}
+}
+
+// postJSON sends body and treats any non-2xx as an error. Sink secrets travel in headers
+// only, never in URLs or errors.
 func postJSON(ctx context.Context, c *http.Client, u string, body []byte, hdr map[string]string) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, bytes.NewReader(body))
 	if err != nil {
@@ -30,11 +49,7 @@ func postJSON(ctx context.Context, c *http.Client, u string, body []byte, hdr ma
 		return err
 	}
 	defer resp.Body.Close()
-	excerpt, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return fmt.Errorf("status %d: %s", resp.StatusCode, strings.TrimSpace(string(excerpt)))
-	}
-	return nil
+	return statusError(resp)
 }
 
 func clientOr(c *http.Client) *http.Client {
@@ -121,11 +136,7 @@ func (s ElasticSink) Send(ctx context.Context, a Alert) error {
 		return err
 	}
 	defer resp.Body.Close()
-	excerpt, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return fmt.Errorf("status %d: %s", resp.StatusCode, strings.TrimSpace(string(excerpt)))
-	}
-	return nil
+	return statusError(resp)
 }
 
 // --------------------------------------------------------------------------- Sentinel

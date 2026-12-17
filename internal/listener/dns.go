@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/miekg/dns"
+	"golang.org/x/time/rate"
 
 	"github.com/danielguillaumont/snare/internal/token"
 )
@@ -22,6 +23,25 @@ type DNS struct {
 	Signer   *token.Signer
 	Recorder Recorder
 	Log      *slog.Logger
+
+	// Per-source limit on matching (docs/M27-hardening.md §3). The source is the resolver,
+	// which serves many users, so the default is looser than HTTP's. Limited queries are
+	// still answered the same way; they are not matched or recorded.
+	PerIPRate  rate.Limit // default 20/s
+	PerIPBurst int        // default 100
+
+	limiters limiterTable
+}
+
+func (d *DNS) allow(ip string) bool {
+	r, b := d.PerIPRate, d.PerIPBurst
+	if r == 0 {
+		r = 20
+	}
+	if b == 0 {
+		b = 100
+	}
+	return d.limiters.get(limitKey(ip), r, b).Allow()
 }
 
 func (d *DNS) zone() string { return dns.Fqdn(strings.ToLower(d.Zone)) }
@@ -46,11 +66,13 @@ func (d *DNS) ServeDNS(w dns.ResponseWriter, req *dns.Msg) {
 		return
 	}
 
-	if m, ok := d.Signer.Match(name); ok {
-		src := ""
-		if host, _, err := net.SplitHostPort(w.RemoteAddr().String()); err == nil {
-			src = host
-		}
+	src := ""
+	if host, _, err := net.SplitHostPort(w.RemoteAddr().String()); err == nil {
+		src = host
+	}
+	if !d.allow(src) {
+		d.Log.Debug("dns: source over its rate limit", "source", src)
+	} else if m, ok := d.Signer.Match(name); ok {
 		detail := name + " " + dns.TypeToString[q.Qtype] + " (source is the resolver)"
 		if err := d.Recorder.Hit(context.Background(), m, "dns", src, detail); err != nil {
 			d.Log.Error("record dns hit", "err", err)

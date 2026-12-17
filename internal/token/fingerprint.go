@@ -16,7 +16,9 @@ import (
 //
 // body is a v2 token without its prefix (base32 or hex) or a whole v1 token, lowercase.
 
-// MaxWindows caps the candidate windows hashed per Find call.
+// MaxWindows caps the windows hashed inside runs longer than a token, per Find call. Values
+// standing alone are all checked: each costs at least a token's length of input, so their
+// number is bounded by the input (docs/M27-hardening.md §1.2).
 const MaxWindows = 4096
 
 const fpDomain = "snare/fp/v1|"
@@ -70,7 +72,8 @@ func NewMatcher(salt string, set FingerprintSet) *Matcher {
 }
 
 // Find returns the first token body in text whose fingerprint is in the set. It looks at the
-// same candidate windows as Signer.Match, at most MaxWindows of them.
+// same candidates as Signer.Match, in the same order: values standing alone, all of them,
+// then at most MaxWindows windows inside longer runs.
 func (m *Matcher) Find(text string) (body string, ok bool) {
 	body, ok, _ = m.find(text)
 	return body, ok
@@ -90,28 +93,34 @@ func (m *Matcher) find(text string) (string, bool, int) {
 		_, hit := m.set[[16]byte(sum[:16])]
 		return hit
 	}
-	for _, c := range v1Candidates(text, 64) {
-		if n >= MaxWindows {
-			return "", false, n
-		}
+	for _, c := range v1Candidates(text, len(text)) {
 		if try(c) {
 			return c, true, n
 		}
 	}
-	for _, scan := range []struct {
-		class *[256]bool
-		n     int
-	}{{&b32Class, b32Len}, {&hexClass, hexLen}} {
-		for _, run := range runs(text, scan.class, scan.n, 256) {
+	var long [2][]string
+	for k, scan := range bodyScans {
+		var exact []string
+		exact, long[k] = splitRuns(text, scan.class, scan.n, len(text), 256)
+		for _, w := range exact {
+			if try(w) {
+				return w, true, n
+			}
+		}
+	}
+	windows := 0
+	for k, scan := range bodyScans {
+		for _, run := range long[k] {
 			for off := 0; off+scan.n <= len(run); off++ {
-				if n >= MaxWindows {
-					return "", false, n
+				if windows >= MaxWindows {
+					return "", false, windows
 				}
+				windows++
 				if w := run[off : off+scan.n]; try(w) {
-					return w, true, n
+					return w, true, windows
 				}
 			}
 		}
 	}
-	return "", false, n
+	return "", false, windows
 }

@@ -151,7 +151,20 @@ func Run(t *testing.T, tg Target) {
 		t.Errorf("daily cap: kept %d, dropped %d", len(b.Envelopes), b.Dropped)
 	}
 
-	// 6. A malformed cursor from an authenticated caller is an error, not a silent restart.
+	// 6. Polling after an id acknowledges it: envelopes up to it are deleted, so a flood
+	// can't hold the store until the TTL (docs/M27-hardening.md §2).
+	if b0 := poll(t, tg, 0); len(b0.Envelopes) != len(b.Envelopes) || len(b0.Envelopes) > 0 && b0.Envelopes[0].ID <= last {
+		t.Errorf("acknowledged envelopes still served: %+v", b0.Envelopes)
+	}
+	if len(b.Envelopes) > 0 {
+		end := b.Envelopes[len(b.Envelopes)-1].ID
+		poll(t, tg, end)
+		if b0 := poll(t, tg, 0); len(b0.Envelopes) != 0 {
+			t.Errorf("after acknowledging %d: %+v", end, b0.Envelopes)
+		}
+	}
+
+	// 7. A malformed cursor from an authenticated caller is an error, not a silent restart.
 	if r := do(t, "GET", tg.Base+tg.PollPath+"?after=x", map[string]string{"Authorization": "Bearer " + tg.Key}, ""); r.status != 400 {
 		t.Errorf("after=x: %d", r.status)
 	}

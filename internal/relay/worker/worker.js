@@ -11,11 +11,16 @@ export class RelayStore extends DurableObject {
     this.caps = {
       maxStored: Number(env.MAX_STORED) || core.DEFAULT_MAX_STORED,
       maxPerDay: Number(env.MAX_PER_DAY) || core.DEFAULT_MAX_PER_DAY,
+      maxPerSource: Number(env.MAX_PER_SOURCE) || core.DEFAULT_MAX_PER_SOURCE,
     };
   }
 
   async add(e) {
     return this.ctx.storage.transactionSync(() => core.add(this.db, e, Date.now(), this.caps));
+  }
+
+  async ack(id) {
+    this.ctx.storage.transactionSync(() => core.ack(this.db, id));
   }
 
   async after(cursor) {
@@ -32,6 +37,6 @@ export default {
       return core.answer(); // misconfigured: still say nothing
     }
     const stub = env.RELAY.get(env.RELAY.idFromName("relay"));
-    return core.handle(request, cfg, { add: (e) => stub.add(e), after: (c) => stub.after(c) });
+    return core.handle(request, cfg, { add: (e) => stub.add(e), ack: (id) => stub.ack(id), after: (c) => stub.after(c) });
   },
 };

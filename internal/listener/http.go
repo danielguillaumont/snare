@@ -72,9 +72,9 @@ func (h *HTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusTooManyRequests)
 		return
 	}
-	creds := r.Header.Get("Authorization") + " " + r.Header.Get("X-Api-Key") + " " + r.Header.Get("Api-Key")
 	if err := h.match(r.Context(), incoming{ip: ip, method: r.Method, host: r.Host, path: r.URL.Path,
-		rawQuery: r.URL.RawQuery, ua: r.UserAgent(), creds: creds}); err != nil {
+		rawQuery: r.URL.RawQuery, ua: r.UserAgent(),
+		creds: []string{r.Header.Get("Authorization"), r.Header.Get("X-Api-Key"), r.Header.Get("Api-Key")}}); err != nil {
 		h.Log.Error("record http hit", "err", err)
 	}
 	// Same bland answer for hits, misses and forgeries: the toucher learns nothing. It is also
@@ -87,13 +87,14 @@ func (h *HTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // live one. Events say via=relay. Relays cap what they keep, so there is no rate limit here.
 func (h *HTTP) Replay(ctx context.Context, e relay.Envelope) error {
 	return h.match(ctx, incoming{ip: e.IP, method: e.Method, host: e.Host, path: e.Path, rawQuery: e.Query, ua: e.UA,
-		creds: e.Authorization + " " + e.XAPIKey + " " + e.APIKey, via: " via=relay"})
+		creds: []string{e.Authorization, e.XAPIKey, e.APIKey}, via: " via=relay"})
 }
 
 // incoming is what the listener matches on: the parts of a request a relay keeps.
 type incoming struct {
-	ip, method, host, path, rawQuery, ua, creds string
-	via                                         string // appended to the detail line
+	ip, method, host, path, rawQuery, ua string
+	creds                                []string // credential headers, each scanned on its own
+	via                                  string   // appended to the detail line
 }
 
 func (h *HTTP) match(ctx context.Context, in incoming) error {
@@ -102,14 +103,16 @@ func (h *HTTP) match(ctx context.Context, in incoming) error {
 	arrived := arrival(q.Get("layer"), q.Get("session"), q.Get("contain"))
 	arrived.Inputs = inputs(q)
 	var first error
-	urlM, urlHit := h.Signer.Match(in.host + " " + in.path + "?" + in.rawQuery)
+	// Each field is scanned with its own budget, so padding one can't hide a token in
+	// another (docs/M27-hardening.md §1.1).
+	urlM, urlHit := h.Signer.MatchFields(in.host, in.path, in.rawQuery)
 	if urlHit {
 		first = h.Recorder.Hit(WithContext(ctx, arrived), urlM, "http", in.ip, detail)
 	}
 	// A stolen honey API key arrives in a credential header, usually sent to the honey base
 	// URL. Record it as its own hit so the alert says which value was used. Only the fact
 	// that a token arrived in a header is stored, never the header itself.
-	if m, ok := h.Signer.Match(in.creds); ok && (!urlHit || m.ID != urlM.ID) {
+	if m, ok := h.Signer.MatchFields(in.creds...); ok && (!urlHit || m.ID != urlM.ID) {
 		used := arrived
 		used.Via = "use"
 		if err := h.Recorder.Hit(WithContext(ctx, used), m, "http", in.ip, detail+" via=credential-header"); err != nil && first == nil {

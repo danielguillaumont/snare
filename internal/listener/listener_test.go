@@ -112,6 +112,20 @@ func TestHTTPStolenKeyInHeaderIsItsOwnHit(t *testing.T) {
 	}
 }
 
+func TestHTTPPaddedHeaderCannotHideAKey(t *testing.T) {
+	s := newSigner(t)
+	r := &rec{}
+	h := &HTTP{Signer: s, Recorder: r, Log: quiet}
+	keyTok, keyID, _ := s.Mint()
+	req := httptest.NewRequest("GET", "/?q="+strings.Repeat("a", 2000), nil)
+	req.Header.Set("Authorization", "Bearer "+strings.Repeat("abcdefgh", 40))
+	req.Header.Set("X-Api-Key", keyTok)
+	h.ServeHTTP(httptest.NewRecorder(), req)
+	if g := r.all(); len(g) != 1 || g[0].id != keyID {
+		t.Fatalf("hits: %+v", g)
+	}
+}
+
 func TestHTTPRateLimitPerIP(t *testing.T) {
 	s := newSigner(t)
 	h := &HTTP{Signer: s, Recorder: &rec{}, Log: quiet, PerIPRate: 1, PerIPBurst: 3}
@@ -197,6 +211,23 @@ func TestDNSRecordsTokenAndAnswersBlandly(t *testing.T) {
 	got := r.all()
 	if len(got) != 2 || got[0].id != id || got[0].channel != "dns" || got[1].id != id {
 		t.Fatalf("hits: %+v", got)
+	}
+}
+
+// docs/M27-hardening.md §3: one source can't make DNS record without limit.
+func TestDNSRateLimitPerSource(t *testing.T) {
+	s := newSigner(t)
+	r := &rec{}
+	addr := startDNS(t, &DNS{Zone: "cb.example.com", AnswerIP: net.ParseIP("192.0.2.53"), Signer: s, Recorder: r, Log: quiet,
+		PerIPRate: 1, PerIPBurst: 3})
+	tok, _, _ := s.Mint()
+	for i := 0; i < 20; i++ {
+		if resp := query(t, addr, tok+".cb.example.com", dns.TypeA); resp.Rcode != dns.RcodeSuccess || len(resp.Answer) != 1 {
+			t.Fatalf("limited query answered differently: %v", resp)
+		}
+	}
+	if n := len(r.all()); n < 3 || n > 5 {
+		t.Fatalf("recorded %d hits from one source, burst is 3", n)
 	}
 }
 

@@ -19,12 +19,23 @@ type relayPoller struct {
 	match  *listener.HTTP
 	st     *store.Store
 	log    *slog.Logger
+	// notify, if set, tells the user the relay dropped requests (at most once an hour).
+	notify func(ctx context.Context, dropped int64) error
+	now    func() time.Time
 	stop   chan struct{}
 	wg     sync.WaitGroup
 }
 
-func startRelayPoller(c relay.Client, h *listener.HTTP, st *store.Store, every time.Duration, log *slog.Logger) *relayPoller {
-	p := &relayPoller{client: c, match: h, st: st, log: log, stop: make(chan struct{})}
+// maxReplayTries is how many polls retry an envelope whose replay failed before it is skipped
+// (docs/M27-hardening.md §2). A replay fails when the local database does: busy, full disk.
+const maxReplayTries = 3
+
+// dropNoticeEvery spaces notifications about drops at the relay.
+const dropNoticeEvery = time.Hour
+
+func startRelayPoller(c relay.Client, h *listener.HTTP, st *store.Store, every time.Duration, log *slog.Logger,
+	notify func(context.Context, int64) error) *relayPoller {
+	p := &relayPoller{client: c, match: h, st: st, log: log, notify: notify, stop: make(chan struct{})}
 	p.wg.Add(1)
 	go func() {
 		defer p.wg.Done()
@@ -40,6 +51,13 @@ func startRelayPoller(c relay.Client, h *listener.HTTP, st *store.Store, every t
 		}
 	}()
 	return p
+}
+
+func (p *relayPoller) clock() time.Time {
+	if p.now != nil {
+		return p.now().UTC()
+	}
+	return time.Now().UTC()
 }
 
 func (p *relayPoller) close() {
@@ -79,24 +97,42 @@ func (p *relayPoller) once() {
 			}
 			return
 		}
+		retry := false
 		for _, e := range b.Envelopes {
 			if e.ID <= st.Cursor {
 				continue // already replayed
 			}
 			if err := p.match.Replay(ctx, e); err != nil {
-				p.log.Error("relay: record hit", "envelope", e.ID, "err", err)
+				st.ReplayFailures++
+				if st.ReplayFailures < maxReplayTries {
+					// The cursor stays before it, so the relay keeps it for the next poll.
+					p.log.Warn("relay: record hit failed; will retry", "envelope", e.ID, "try", st.ReplayFailures, "err", err)
+					retry = true
+					break
+				}
+				st.Skipped++
+				p.log.Error("relay: record hit failed; envelope skipped", "envelope", e.ID, "tries", st.ReplayFailures, "err", err)
 			}
+			st.ReplayFailures = 0
 			st.Cursor = e.ID
 		}
+		now := p.clock()
 		if b.Dropped > st.Dropped {
 			p.log.Warn("relay: envelopes dropped at the relay", "dropped", b.Dropped)
+			if p.notify != nil && now.Sub(st.DropNoticeAt) >= dropNoticeEvery {
+				if err := p.notify(ctx, b.Dropped-st.Dropped); err != nil {
+					p.log.Warn("relay: drop notification", "err", err)
+				} else {
+					st.DropNoticeAt = now
+				}
+			}
 		}
-		st.Dropped, st.LastOK, st.LastError = b.Dropped, time.Now().UTC(), ""
+		st.Dropped, st.LastOK, st.LastError = b.Dropped, now, ""
 		if err := p.st.SaveRelayState(ctx, st); err != nil {
 			p.log.Error("relay: state", "err", err)
 			return
 		}
-		if len(b.Envelopes) < relay.MaxBatch {
+		if retry || len(b.Envelopes) < relay.MaxBatch {
 			return
 		}
 	}

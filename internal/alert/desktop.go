@@ -70,6 +70,17 @@ func MuteNotice(label, tokenID string) Notice {
 	}
 }
 
+// RelayDropNotice is sent when the relay dropped requests at its caps (docs/M27-hardening.md
+// §2). A flood that fills the caps can hide a real hit, so drops are never silent.
+func RelayDropNotice(n int64) Notice {
+	return Notice{
+		Kind:  "relay_dropped",
+		Title: fmt.Sprintf("Snare: your relay dropped %d request(s)", n),
+		Body: "It was at a cap (per day, per sender, or stored). A flood can hide a real hit; " +
+			"snare status shows the relay. If this keeps happening, someone may be probing it.",
+	}
+}
+
 // Notice logs n, then shows it like an alert.
 func (s DesktopSink) Notice(ctx context.Context, n Notice) error {
 	if s.LogPath != "" {

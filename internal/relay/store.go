@@ -10,11 +10,11 @@ import (
 )
 
 // Store keeps envelopes for the Go relay in SQLite. Ids come from AUTOINCREMENT, so they only
-// grow and are never reused after expiry: the laptop's cursor stays valid.
+// grow and are never reused after expiry or acknowledgement: the laptop's cursor stays valid.
 type Store struct {
-	db                   *sql.DB
-	MaxStored, MaxPerDay int
-	now                  func() time.Time
+	db                                 *sql.DB
+	MaxStored, MaxPerDay, MaxPerSource int
+	now                                func() time.Time
 }
 
 const relaySchema = `
@@ -26,6 +26,11 @@ CREATE TABLE IF NOT EXISTS envelopes (
 CREATE TABLE IF NOT EXISTS meta (
   k TEXT PRIMARY KEY,
   v INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sources (
+  k   TEXT PRIMARY KEY,
+  day INTEGER NOT NULL,
+  n   INTEGER NOT NULL
 );`
 
 // OpenStore opens or creates the relay database at path (":memory:" for tests).
@@ -43,7 +48,7 @@ func OpenStore(path string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
-	return &Store{db: db, MaxStored: DefaultMaxStored, MaxPerDay: DefaultMaxPerDay, now: time.Now}, nil
+	return &Store{db: db, MaxStored: DefaultMaxStored, MaxPerDay: DefaultMaxPerDay, MaxPerSource: DefaultMaxPerSource, now: time.Now}, nil
 }
 
 func (s *Store) Close() error { return s.db.Close() }
@@ -100,8 +105,20 @@ func (s *Store) Add(ctx context.Context, e Envelope) (bool, error) {
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM envelopes`).Scan(&stored); err != nil {
 		return false, err
 	}
-	kept := stored < s.MaxStored && count < int64(s.MaxPerDay)
+	if _, err := tx.ExecContext(ctx, `DELETE FROM sources WHERE day <> ?`, day); err != nil {
+		return false, err
+	}
+	src := SourceKey(e.IP)
+	var fromSrc int64
+	if err := tx.QueryRowContext(ctx, `SELECT n FROM sources WHERE k = ?`, src).Scan(&fromSrc); err != nil && err != sql.ErrNoRows {
+		return false, err
+	}
+	kept := stored < s.MaxStored && count < int64(s.MaxPerDay) && fromSrc < int64(s.MaxPerSource)
 	if kept {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO sources (k, day, n) VALUES (?, ?, 1)
+			ON CONFLICT(k) DO UPDATE SET n = n + 1`, src, day); err != nil {
+			return false, err
+		}
 		e = Clip(e)
 		e.ID, e.At = 0, time.UnixMilli(now.UnixMilli()).UTC()
 		body, _ := json.Marshal(e)
@@ -125,6 +142,13 @@ func (s *Store) Add(ctx context.Context, e Envelope) (bool, error) {
 		return false, err
 	}
 	return kept, tx.Commit()
+}
+
+// Ack deletes the envelopes up to id, which the laptop has stored: polling after an id
+// acknowledges it (docs/M27-hardening.md §2).
+func (s *Store) Ack(ctx context.Context, id int64) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM envelopes WHERE id <= ?`, id)
+	return err
 }
 
 // After returns up to limit envelopes with ids above after, oldest first, and the drop count.
