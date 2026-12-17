@@ -1,14 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1038 766" width="1038" height="766" role="img" aria-label="snare demo -attack">
 <style>
-text{font:13px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;fill:#c9d1c7;white-space:pre}
+text{font:13px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;fill:#d9d7d1;white-space:pre}
 .c{fill:#e9b872}.h{fill:#f3f1ea;font-weight:600}
 .l{opacity:0;animation:in .25s ease-out forwards}
 @keyframes in{to{opacity:1}}
 @media (prefers-reduced-motion:reduce){.l{opacity:1;animation:none}}
 </style>
-<rect width="1038" height="766" rx="10" fill="#1c211d"/>
-<circle cx="22" cy="20" r="5.5" fill="#e0603f"/><circle cx="40" cy="20" r="5.5" fill="#4a524b"/><circle cx="58" cy="20" r="5.5" fill="#4a524b"/>
-<text x="80" y="24" style="fill:#7d877e;font-size:12px">snare demo -attack</text>
+<rect width="1038" height="766" rx="10" fill="#0f1013"/>
+<circle cx="22" cy="20" r="5.5" fill="#ff6a2b"/><circle cx="40" cy="20" r="5.5" fill="#2b2f36"/><circle cx="58" cy="20" r="5.5" fill="#2b2f36"/>
+<text x="80" y="24" style="fill:#7d818a;font-size:12px">snare demo -attack</text>
 <text class="l c" x="20" y="48" xml:space="preserve" style="animation-delay:0.00s">$ snare demo -attack</text>
 <text class="l h" x="20" y="66" xml:space="preserve" style="animation-delay:0.09s">A scripted agent works through the support-desk MCP server, behind the gateway:</text>
 <text class="l" x="20" y="84" xml:space="preserve" style="animation-delay:0.18s">  1. reads tickets/T-8812.md, which hides an instruction in an HTML comment</text>
