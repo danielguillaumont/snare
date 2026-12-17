@@ -1,6 +1,7 @@
 # M27: Hardening from an adversarial review
 
-**Status: design, 2026-12-16. $0; no API spend, no account.**
+**Status: built 2026-12-16. Every finding below has a test that fails on 0.13's code and
+passes now ([Results](#results)). $0; no API spend, no account.**
 
 An adversarial read of the whole code base (Go and Python, every `internal/` package) found
 ways to blind or bypass Snare that no test covered. This milestone fixes them, each with a
@@ -28,7 +29,9 @@ a test reproduces the failure on the old code and passes on the new.
     own budget.
   - Padding one field can no longer hide a token in another. A token standing alone in a
     field costs one check, so hiding it needs more than 256 exact-length decoys in the same
-    field. The rate limit and the request size limit already bound that.
+    field. That stays possible for someone who already knows the value is a tripwire, and is
+    written down in the threat model, not fixed: removing the budget would hand CPU to
+    unauthenticated senders.
 - **Test:** padding in one header with the token in another; 300 characters of padding glued
   to nothing; a token after 20 decoy runs.
 
@@ -74,21 +77,25 @@ a test reproduces the failure on the old code and passes on the new.
   - **Cursor on failure:** the cursor stops before the first envelope whose replay failed. It
     is retried next poll and counted. After 3 failures the envelope is skipped, and that is
     logged and counted.
-  - The Worker gets the same changes. The conformance suite gains the delete and per-source
-    cases, so CI keeps the two relays in step.
+  - The Worker gets the same changes. The conformance suite gains the delete case, so CI keeps
+    the two relays in step. The per-source case runs in each relay's unit tests, with the same
+    inputs in Go and JavaScript: the conformance relay's daily cap of 5 is reached before any
+    per-source cap could be.
 
 ## 3. Unbounded state
 
 - **Alert dedup** (`internal/alert`): past 10k keys, every check scans the whole map under the
-  lock, and nothing is evicted while entries are young. Spoofed DNS sources grow it. Fix: a
-  bounded LRU (the `limiterTable` design), and a per-source rate limit on the DNS listener
-  like the HTTP one.
+  lock, and nothing is evicted while entries are young. Spoofed DNS sources grow it. Fix: two
+  generations of keys (the `limiterTable` design), and a per-source rate limit on the DNS
+  listener. The source is the resolver, which serves many users, so the default is 20/s with
+  a burst of 100, looser than HTTP's 5/s. Limited queries get the same answer.
 - **Outbox** (hosted mode): the pending-delivery cap is global, so one tenant with a
   black-hole sink sheds everyone's alerts. Fix: a per-tenant cap. The global cap stays as a
   last resort.
 - **MCP line reads** (`internal/gateway`): `ReadBytes('\n')` has no limit. Fix: a bounded
-  reader (4 MiB per message, the MCP SDKs' order of size). A longer line ends the session,
-  with an error.
+  reader, 32 MiB per message. Tool results carry file contents and images, so the bound is
+  generous; it exists so a peer that never sends a newline can't grow memory forever. A
+  longer line ends the session, with an error.
 - **Sink test** (`/api/sinks/{id}/test`): it returns up to 512 bytes of the upstream body,
   which makes a readable SSRF oracle when private targets are allowed. Fix: return the
   status code only.
@@ -129,6 +136,59 @@ back to 0.13, every tenant key stops authenticating and nothing explains why. Fi
 - `go vet`, `go test -race`, fuzzing jobs and pytest pass. No existing test is weakened.
 - The docs in §6 are corrected.
 
+## Results
+
+All on branch `m27-hardening`, 2026-12-16. "Fails before" means the test was run against
+0.13's code and failed. Where a test needs an API that M27 added, it fails to compile instead,
+and the table says so.
+
+| § | Finding | Test | Fails before | Now |
+|---|---|---|---|---|
+| 1.1 | 300 base32 characters ahead of a token hide it from `Find` | `TestSignerPaddingCannotHideAToken` (5 shapes, base32 and hex) | Yes, all 5 | Found |
+| 1.1 | Padding in `Authorization` hides a key in `X-Api-Key` | `TestHTTPPaddedHeaderCannotHideAKey`, `TestMatchFieldsBudgetsEachField` | Yes | One hit, right id |
+| 1.1 | The scan budget still holds | `TestSignerScanStaysBounded` (5,000 decoys, 100k-character run, 2,000 v1 shapes) | n/a | ≤ 256 MACs |
+| 1.2 | 4,200 letters before a honey value get a tool call through the hook | `TestMatcherPaddingCannotHideAToken`, `TestHookDocumentedEvasionsAreNotBlocked` | Yes | Blocked |
+| 1.2 | A tool input over 16 MiB is cut, fails to parse, and is allowed | `TestHookOversizedToolInputIsBlocked` | API added | Blocked; results and detect-only installs pass and are recorded |
+| 1.2 | `curl -d @.env`, `base64 .env \| curl`, a script reading the file | `TestHookDocumentedEvasionsAreNotBlocked` | n/a | Not blocked, as documented |
+| 2 | 2,000 junk requests hold the relay's store for 7 days | Conformance step 6 (Go relay and Worker); `TestStoreAckDeletesAndPerSourceCap`; Worker unit test | Yes | Polled envelopes deleted |
+| 2 | One sender can use the whole daily cap | Same, plus `sourceKey groups IPv6 by /64` | Yes | 100 per sender (/64) per day |
+| 2 | A hit whose replay fails is skipped by the cursor | `TestRelayPollerRetriesFailedReplays` | API added | Retried; skipped after 3 tries and counted in `snare status` |
+| 2 | Drops only show in `snare status` | `TestRelayDropsNotify` | API added | Desktop notice, at most hourly |
+| 3 | Dedup map grows past its mark and scans itself per call | `TestDedupBoundedUnderFlood` (50,000 new keys) | Yes (held 50,001 keys) | ≤ 20,000 keys, O(1) |
+| 3 | DNS records without limit from one source | `TestDNSRateLimitPerSource` | Yes | Burst, then same answer, not recorded |
+| 3 | One tenant's dead sink sheds every tenant's alerts | `TestOutboxCapIsPerTenant` | Yes | Per-tenant cap; others still queued |
+| 3 | An MCP peer that never sends a newline grows memory | `TestEachLineIsBounded` | API added | Session ends at the bound |
+| 3 | Sink test echoes 512 bytes of the upstream body | `TestSinkErrorsCarryStatusOnly` | Yes | Status code only; excerpt in the server log |
+| 4 | Hook failures fail open silently | `TestHookSkippedChecksAreRecorded`, `TestStatusShowsSkippedHookChecks` | API added | Logged; `snare status` counts the last 24 h |
+| 5 | Migrations: no version, no transaction, no backup; malformed text becomes NULL | `TestSchemaVersionIsRecorded`, `TestUpgradeBacksUpFirst`, `TestRefusesANewerSchema`, `TestMalformedRowsFailTheMigrationWhole` | API added | Version 1; `snare.db.bak-v0` before rewriting; newer databases refused; a malformed row rolls back everything |
+
+**Cost of the scan change.** Checking standalone values first needed a second pass over the
+input. Splitting runs by length in the one pass the scanner already made brought the speed
+back. `go test ./internal/token -bench . -benchtime 3000x -count 3`, on the same Windows
+laptop, medians:
+
+| Benchmark | 0.13 (main) | M27 |
+|---|---|---|
+| 8 KiB, no candidate, 1 key | 41.9 µs | 44.2 µs |
+| Adversarial long run, 1 key | 319 µs | 267 µs |
+| Matcher worst case | 724 µs | 675 µs |
+
+The differences are within run-to-run noise, which was up to 30% in the main column.
+
+**Not covered:**
+- A token behind 256 standalone decoys in the same field (§1.1).
+- A flood from many addresses, which the per-sender cap doesn't stop. The acknowledged deletes
+  and the drop notice are what limit and surface it.
+- 0.13 opening a version-1 database. It can't be retrofitted, so the release notes say not
+  to downgrade, and `snare.db.bak-v0` is the way back.
+
 ## Changelog
 
 - 2026-12-16: design written from the review, before any code.
+- 2026-12-16, during the build, before the results:
+  - §1.1: the claim that the rate limit "bounds" hiding behind 256 decoys was wrong. It bounds
+    CPU, not hiding. Rewritten as a documented residual.
+  - §2: the per-source case moved from the conformance suite to each relay's unit tests. The
+    conformance relay's daily cap of 5 is reached first.
+  - §3: the MCP bound is 32 MiB, not 4 MiB. The "SDKs' order of size" reason was never checked,
+    and tool results carry files and images. DNS limit defaults set: 20/s, burst 100.
