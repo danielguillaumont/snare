@@ -42,16 +42,16 @@ func Render(text, title string) ([]byte, error) {
 	var b strings.Builder
 	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" width="%d" height="%d" role="img" aria-label="%s">`+"\n", w, h, w, h, html.EscapeString(title))
 	b.WriteString(`<style>
-text{font:13px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;fill:#c9d1c7;white-space:pre}
+text{font:13px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;fill:#d9d7d1;white-space:pre}
 .c{fill:#e9b872}.h{fill:#f3f1ea;font-weight:600}
 .l{opacity:0;animation:in .25s ease-out forwards}
 @keyframes in{to{opacity:1}}
 @media (prefers-reduced-motion:reduce){.l{opacity:1;animation:none}}
 </style>
 `)
-	fmt.Fprintf(&b, `<rect width="%d" height="%d" rx="10" fill="#1c211d"/>`+"\n", w, h)
-	b.WriteString(`<circle cx="22" cy="20" r="5.5" fill="#e0603f"/><circle cx="40" cy="20" r="5.5" fill="#4a524b"/><circle cx="58" cy="20" r="5.5" fill="#4a524b"/>` + "\n")
-	fmt.Fprintf(&b, `<text x="80" y="24" style="fill:#7d877e;font-size:12px">%s</text>`+"\n", html.EscapeString(title))
+	fmt.Fprintf(&b, `<rect width="%d" height="%d" rx="10" fill="#0f1013"/>`+"\n", w, h)
+	b.WriteString(`<circle cx="22" cy="20" r="5.5" fill="#ff6a2b"/><circle cx="40" cy="20" r="5.5" fill="#2b2f36"/><circle cx="58" cy="20" r="5.5" fill="#2b2f36"/>` + "\n")
+	fmt.Fprintf(&b, `<text x="80" y="24" style="fill:#7d818a;font-size:12px">%s</text>`+"\n", html.EscapeString(title))
 	for i, l := range lines {
 		class := "l"
 		switch {
