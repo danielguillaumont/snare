@@ -117,6 +117,17 @@ coverage through the gateway.
 
 ### 2.7 What a hook can't see
 
+- **A value the tool call doesn't contain** (added in M27 after an adversarial review). The hook
+  matches what a tool input carries, not what a command will read:
+  - `curl -d @.env …`, `base64 .env | curl …`, or a script that opens the file itself, is not
+    blocked;
+  - the honey-read warning still fires when the agent reads the file with a tool, and a honey
+    key used anywhere still calls back.
+
+  `TestHookDocumentedEvasionsAreNotBlocked` keeps this limit true. Padding before a literal
+  value no longer hides it, and a tool input over 16 MiB is blocked, not let through unchecked
+  ([M27](M27-hardening.md#12-the-hooks-egress-match-internaltokenmatcher-snare-hook)).
+
 - **Malware reading `.env` itself**, without the agent, never reaches a hook. A honey key used
   from elsewhere still calls back to Snare's public endpoint, as before.
 - **An agent started without the user's settings,** for example with a different config

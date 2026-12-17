@@ -113,7 +113,9 @@ init -apply` then puts the chosen servers behind the gateway, checks the alert p
 heartbeat, and prints layer coverage ([INTEGRATIONS](docs/INTEGRATIONS.md#the-short-way-snare-init)).
 If Claude Code is installed, init also adds Snare's hook. The hook covers the agent's built-in
 tools:
-- a shell command, web fetch or file write carrying a honey value is blocked and alerts;
+- a shell command, web fetch or file write that carries a honey value literally is blocked and
+  alerts. A command that reads the file itself (`curl -d @.env`, `base64 .env | curl …`) doesn't
+  carry it, and isn't blocked ([what a hook can't see](docs/M18-agent-hooks.md#27-what-a-hook-cant-see));
 - reading one is a warning.
 
 `go run ./cmd/snare demo -attack` tells a whole hijack instead, through a real gateway: a

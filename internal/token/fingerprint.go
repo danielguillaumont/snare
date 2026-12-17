@@ -98,16 +98,19 @@ func (m *Matcher) find(text string) (string, bool, int) {
 			return c, true, n
 		}
 	}
-	for _, scan := range bodyScans {
-		for _, w := range exactRuns(text, scan.class, scan.n, len(text)) {
+	var long [2][]string
+	for k, scan := range bodyScans {
+		var exact []string
+		exact, long[k] = splitRuns(text, scan.class, scan.n, len(text), 256)
+		for _, w := range exact {
 			if try(w) {
 				return w, true, n
 			}
 		}
 	}
 	windows := 0
-	for _, scan := range bodyScans {
-		for _, run := range runs(text, scan.class, scan.n+1, 256) {
+	for k, scan := range bodyScans {
+		for _, run := range long[k] {
 			for off := 0; off+scan.n <= len(run); off++ {
 				if windows >= MaxWindows {
 					return "", false, windows

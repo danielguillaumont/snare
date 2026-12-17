@@ -343,8 +343,11 @@ func (s *Signer) find(text string) (m Match, ok bool, attempts int) {
 	check := func(w string) bool {
 		return try(func(k int) (Match, int, error) { return s.verifyBodyKeys(w, k) })
 	}
-	for _, scan := range bodyScans {
-		for _, w := range exactRuns(text, scan.class, scan.n, maxAttempts) {
+	var long [2][]string
+	for k, scan := range bodyScans {
+		var exact []string
+		exact, long[k] = splitRuns(text, scan.class, scan.n, maxAttempts, 16)
+		for _, w := range exact {
 			if attempts >= maxAttempts {
 				return Match{}, false, attempts
 			}
@@ -353,8 +356,8 @@ func (s *Signer) find(text string) (m Match, ok bool, attempts int) {
 			}
 		}
 	}
-	for _, scan := range bodyScans {
-		for _, run := range runs(text, scan.class, scan.n+1, 16) {
+	for k, scan := range bodyScans {
+		for _, run := range long[k] {
 			for off := 0; off+scan.n <= len(run); off++ {
 				if attempts >= maxAttempts {
 					return Match{}, false, attempts

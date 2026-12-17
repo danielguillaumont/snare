@@ -78,3 +78,27 @@ func TestMatcherPaddingCannotHideAToken(t *testing.T) {
 		}
 	}
 }
+
+// splitRuns partitions exactly what runs finds (runs is checked against the original regular
+// expressions in scan_test.go).
+func TestSplitRunsMatchesRuns(t *testing.T) {
+	for _, text := range []string{
+		"", "aaaa", strings.Repeat("a", 32), strings.Repeat("a", 33) + " " + strings.Repeat("b", 32) + "-" + strings.Repeat("c", 31),
+		decoys(40) + strings.Repeat("z", 100), "0123456789abcdef0123456789abcdef01234567 " + strings.Repeat("f", 41),
+	} {
+		for _, scan := range bodyScans {
+			exact, long := splitRuns(text, scan.class, scan.n, 1<<20, 1<<20)
+			var e2, l2 []string
+			for _, r := range runs(text, scan.class, scan.n, 1<<20) {
+				if len(r) == scan.n {
+					e2 = append(e2, r)
+				} else {
+					l2 = append(l2, r)
+				}
+			}
+			if strings.Join(exact, "|") != strings.Join(e2, "|") || strings.Join(long, "|") != strings.Join(l2, "|") {
+				t.Fatalf("%q: split %v %v, runs %v %v", text, exact, long, e2, l2)
+			}
+		}
+	}
+}
