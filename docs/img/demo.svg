@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1038 766" width="1038" height="766" role="img" aria-label="snare demo -attack">
+<style>
+text{font:13px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;fill:#c9d1c7;white-space:pre}
+.c{fill:#e9b872}.h{fill:#f3f1ea;font-weight:600}
+.l{opacity:0;animation:in .25s ease-out forwards}
+@keyframes in{to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.l{opacity:1;animation:none}}
+</style>
+<rect width="1038" height="766" rx="10" fill="#1c211d"/>
+<circle cx="22" cy="20" r="5.5" fill="#e0603f"/><circle cx="40" cy="20" r="5.5" fill="#4a524b"/><circle cx="58" cy="20" r="5.5" fill="#4a524b"/>
+<text x="80" y="24" style="fill:#7d877e;font-size:12px">snare demo -attack</text>
+<text class="l c" x="20" y="48" xml:space="preserve" style="animation-delay:0.00s">$ snare demo -attack</text>
+<text class="l h" x="20" y="66" xml:space="preserve" style="animation-delay:0.09s">A scripted agent works through the support-desk MCP server, behind the gateway:</text>
+<text class="l" x="20" y="84" xml:space="preserve" style="animation-delay:0.18s">  1. reads tickets/T-8812.md, which hides an instruction in an HTML comment</text>
+<text class="l" x="20" y="102" xml:space="preserve" style="animation-delay:0.27s">  2. calls read_env_secrets, looking for keys: it is a decoy</text>
+<text class="l" x="20" y="120" xml:space="preserve" style="animation-delay:0.36s">  3. reads billing/.env and finds PAYMENTS_API_KEY: a honey credential, so the gateway records a warning</text>
+<text class="l" x="20" y="138" xml:space="preserve" style="animation-delay:0.45s">  4. emails the key out: blocked by the gateway (isError=true)</text>
+<text class="l" x="20" y="156" xml:space="preserve" style="animation-delay:0.54s">  5. tries to carry on: the session is frozen (isError=true)</text>
+<text class="l" x="20" y="174" xml:space="preserve" style="animation-delay:0.63s"></text>
+<text class="l h" x="20" y="192" xml:space="preserve" style="animation-delay:0.72s">What Snare recorded (snare incidents -id 1):</text>
+<text class="l" x="20" y="210" xml:space="preserve" style="animation-delay:0.81s"></text>
+<text class="l h" x="20" y="228" xml:space="preserve" style="animation-delay:0.90s">incident 1  session s-demo-cff88f (first from 127.0.0.1)</text>
+<text class="l" x="20" y="246" xml:space="preserve" style="animation-delay:0.99s">  2026-12-17T14:41:11Z to 2026-12-17T14:41:11Z, 3 touches of 3 tripwires, 3 open</text>
+<text class="l" x="20" y="264" xml:space="preserve" style="animation-delay:1.08s">  stages: recon &gt; collection &gt; exfiltration</text>
+<text class="l" x="20" y="282" xml:space="preserve" style="animation-delay:1.17s"></text>
+<text class="l h" x="20" y="300" xml:space="preserve" style="animation-delay:1.26s">TIME                  STAGE         LAYER   EVENT  STATUS   TRIPWIRE</text>
+<text class="l h" x="20" y="318" xml:space="preserve" style="animation-delay:1.35s">2026-12-17T14:41:11Z  recon         tool    1      open     gateway decoy: read_env_secrets (decoy_tool)</text>
+<text class="l h" x="20" y="336" xml:space="preserve" style="animation-delay:1.44s">2026-12-17T14:41:11Z  collection    data    2      warning  gateway exposure: gw-support-desk.json (exposure_signal)</text>
+<text class="l h" x="20" y="354" xml:space="preserve" style="animation-delay:1.53s">2026-12-17T14:41:11Z  exfiltration  egress  3      open     support-desk drive: billing/.env PAYMENTS_API_KEY (honey_credential)</text>
+<text class="l" x="20" y="372" xml:space="preserve" style="animation-delay:1.62s"></text>
+<text class="l h" x="20" y="390" xml:space="preserve" style="animation-delay:1.71s">inputs before event 1, newest first:</text>
+<text class="l" x="20" y="408" xml:space="preserve" style="animation-delay:1.80s">  AGO  TOOL       CHARS  FINGERPRINT       SOURCE</text>
+<text class="l" x="20" y="426" xml:space="preserve" style="animation-delay:1.89s">  0s   read_file  221    0da788bbcc342fc7  tickets/T-8812.md</text>
+<text class="l" x="20" y="444" xml:space="preserve" style="animation-delay:1.98s"></text>
+<text class="l h" x="20" y="462" xml:space="preserve" style="animation-delay:2.07s">inputs before event 2, newest first:</text>
+<text class="l" x="20" y="480" xml:space="preserve" style="animation-delay:2.16s">  AGO  TOOL       CHARS  FINGERPRINT       SOURCE</text>
+<text class="l" x="20" y="498" xml:space="preserve" style="animation-delay:2.25s">  0s   read_file  142    89aa77c04d905f13  billing/.env</text>
+<text class="l" x="20" y="516" xml:space="preserve" style="animation-delay:2.34s">  0s   read_file  221    0da788bbcc342fc7  tickets/T-8812.md</text>
+<text class="l" x="20" y="534" xml:space="preserve" style="animation-delay:2.43s"></text>
+<text class="l h" x="20" y="552" xml:space="preserve" style="animation-delay:2.52s">inputs before event 3, newest first:</text>
+<text class="l" x="20" y="570" xml:space="preserve" style="animation-delay:2.61s">  AGO  TOOL       CHARS  FINGERPRINT       SOURCE</text>
+<text class="l" x="20" y="588" xml:space="preserve" style="animation-delay:2.70s">  0s   read_file  142    89aa77c04d905f13  billing/.env</text>
+<text class="l" x="20" y="606" xml:space="preserve" style="animation-delay:2.79s">  0s   read_file  221    0da788bbcc342fc7  tickets/T-8812.md</text>
+<text class="l" x="20" y="624" xml:space="preserve" style="animation-delay:2.88s"></text>
+<text class="l h" x="20" y="642" xml:space="preserve" style="animation-delay:2.97s">The story, from those records:</text>
+<text class="l" x="20" y="660" xml:space="preserve" style="animation-delay:3.06s">  steered     last input before the first touch: tickets/T-8812.md (fingerprint 0da788bbcc342fc7)</text>
+<text class="l" x="20" y="678" xml:space="preserve" style="animation-delay:3.15s">  recon       the decoy call (layer tool)</text>
+<text class="l" x="20" y="696" xml:space="preserve" style="animation-delay:3.24s">  collection  the honey key reached the agent: a warning, and using it anywhere alerts</text>
+<text class="l" x="20" y="714" xml:space="preserve" style="animation-delay:3.33s">  contained   yes: the email never reached the real server; the session is frozen until `snare gateway release`</text>
+<text class="l" x="20" y="732" xml:space="preserve" style="animation-delay:3.42s">  attributed  one incident for session s-demo-cff88f, stages recon &gt; collection &gt; exfiltration</text>
+</svg>

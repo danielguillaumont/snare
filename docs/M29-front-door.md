@@ -1,6 +1,6 @@
 # M29: the front door
 
-**Status: design, 2026-12-17. $0; no API spend, no account.**
+**Status: built 2026-12-17. All five exit criteria met ([Results](#results)). $0.**
 
 ## 1. Problem
 
@@ -60,6 +60,20 @@ The site has the opposite problem. It says things more strongly than the results
    number next to it.
 5. The recording is rendered by a committed script from a committed capture, and the capture
    has no key in it.
+
+## Results
+
+| Exit criterion | Evidence | Result |
+|---|---|---|
+| 1. README ≤ 110 lines, in reader order | 92 lines: what it is, the recording, laptop, CI, measurements with sources, limits, links. `TestReadmeIsShort` | Met |
+| 2. Links and anchors resolve | `TestFrontDoorLinksResolve` over README, `docs/README.md`, `docs/OPERATING.md`, `action/README.md`, with GitHub's heading anchors | Met |
+| 3. Every doc indexed | `TestEveryDocIsIndexed`: 62 files in five groups | Met |
+| 4. No unqualified "never" | `TestNoUnqualifiedNever` over README and site; the site's six instances reworded, the hero now carries "In 600 ordinary agent runs, none touched one" | Met |
+| 5. Recording from a committed capture | `docs/img/demo.txt` is a real `snare demo -attack` run, cut before the viewer key; `scripts/termsvg` renders it; `TestCommittedRecordingMatchesCapture` fails if the SVG drifts, and the renderer refuses a capture with a key or home path | Met |
+
+Also: the site's "try it" section now shows solo mode, guard and CI instead of `snare init`,
+and says guard is in the next release, since v0.13.0 doesn't have it. The README's line
+describing `CLAUDE.md` is gone with the rest of the layout table; the file itself stays.
 
 ## 5. Changelog
 
