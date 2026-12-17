@@ -31,7 +31,7 @@ inputs:
     default: start
   snare-version:
     description: Snare release to download.
-    default: 0.14.0
+    default: 0.15.0
   snare-path:
     description: Use this snare binary instead of downloading one.
     default: ""
