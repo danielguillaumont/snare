@@ -139,8 +139,8 @@ back to 0.13, every tenant key stops authenticating and nothing explains why. Fi
 ## Results
 
 All on branch `m27-hardening`, 2026-12-16. "Fails before" means the test was run against
-0.13's code and failed. Where a test needs an API that M27 added, it fails to compile instead,
-and the table says so.
+0.13's code and failed. Where a test needs an API that M27 added, it can't run on the old code,
+and the table says "API added"; the finding itself was confirmed by reading the old code.
 
 | § | Finding | Test | Fails before | Now |
 |---|---|---|---|---|
@@ -150,15 +150,15 @@ and the table says so.
 | 1.2 | 4,200 letters before a honey value get a tool call through the hook | `TestMatcherPaddingCannotHideAToken`, `TestHookDocumentedEvasionsAreNotBlocked` | Yes | Blocked |
 | 1.2 | A tool input over 16 MiB is cut, fails to parse, and is allowed | `TestHookOversizedToolInputIsBlocked` | API added | Blocked; results and detect-only installs pass and are recorded |
 | 1.2 | `curl -d @.env`, `base64 .env \| curl`, a script reading the file | `TestHookDocumentedEvasionsAreNotBlocked` | n/a | Not blocked, as documented |
-| 2 | 2,000 junk requests hold the relay's store for 7 days | Conformance step 6 (Go relay and Worker); `TestStoreAckDeletesAndPerSourceCap`; Worker unit test | Yes | Polled envelopes deleted |
-| 2 | One sender can use the whole daily cap | Same, plus `sourceKey groups IPv6 by /64` | Yes | 100 per sender (/64) per day |
+| 2 | 2,000 junk requests hold the relay's store for 7 days | Conformance step 6 (Go relay and Worker); `TestStoreAckDeletesAndPerSourceCap`; Worker unit test | Yes (conformance on the old Go relay: all 5 acknowledged envelopes still served) | Polled envelopes deleted |
+| 2 | One sender can use the whole daily cap | Same, plus `sourceKey groups IPv6 by /64` | API added | 100 per sender (/64) per day |
 | 2 | A hit whose replay fails is skipped by the cursor | `TestRelayPollerRetriesFailedReplays` | API added | Retried; skipped after 3 tries and counted in `snare status` |
 | 2 | Drops only show in `snare status` | `TestRelayDropsNotify` | API added | Desktop notice, at most hourly |
-| 3 | Dedup map grows past its mark and scans itself per call | `TestDedupBoundedUnderFlood` (50,000 new keys) | Yes (held 50,001 keys) | ≤ 20,000 keys, O(1) |
-| 3 | DNS records without limit from one source | `TestDNSRateLimitPerSource` | Yes | Burst, then same answer, not recorded |
-| 3 | One tenant's dead sink sheds every tenant's alerts | `TestOutboxCapIsPerTenant` | Yes | Per-tenant cap; others still queued |
+| 3 | Dedup map grows past its mark and scans itself per call | `TestDedupBoundedUnderFlood` (50,000 new keys) | Yes (the same flood against the old map left 50,000 keys) | ≤ 20,000 keys, O(1) |
+| 3 | DNS records without limit from one source | `TestDNSRateLimitPerSource` | API added | Burst, then same answer, not recorded |
+| 3 | One tenant's dead sink sheds every tenant's alerts | `TestOutboxCapIsPerTenant` | API added | Per-tenant cap; others still queued |
 | 3 | An MCP peer that never sends a newline grows memory | `TestEachLineIsBounded` | API added | Session ends at the bound |
-| 3 | Sink test echoes 512 bytes of the upstream body | `TestSinkErrorsCarryStatusOnly` | Yes | Status code only; excerpt in the server log |
+| 3 | Sink test echoes 512 bytes of the upstream body | `TestSinkErrorsCarryStatusOnly` | API added (the old error text held the body) | Status code only; excerpt in the server log |
 | 4 | Hook failures fail open silently | `TestHookSkippedChecksAreRecorded`, `TestStatusShowsSkippedHookChecks` | API added | Logged; `snare status` counts the last 24 h |
 | 5 | Migrations: no version, no transaction, no backup; malformed text becomes NULL | `TestSchemaVersionIsRecorded`, `TestUpgradeBacksUpFirst`, `TestRefusesANewerSchema`, `TestMalformedRowsFailTheMigrationWhole` | API added | Version 1; `snare.db.bak-v0` before rewriting; newer databases refused; a malformed row rolls back everything |
 
