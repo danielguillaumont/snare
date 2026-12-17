@@ -20,15 +20,16 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  # Upload and deploy run as separate jobs. In one job, deploy-pages sometimes looks up the
+  # artifact a moment after upload and finds none (actions/deploy-pages#458); our deploys
+  # failed that way on 2026-12-14 and twice on 2026-12-17. A second job starts after the
+  # artifact has settled, which is also GitHub's starter-workflow layout.
+  build:
     if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      contents: read
+      pages: read   # configure-pages reads the site's settings
     steps:
       - uses: actions/checkout@v7
       - name: add the pin log, if published
@@ -42,5 +43,16 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
       - id: deploy
         uses: actions/deploy-pages@v5
