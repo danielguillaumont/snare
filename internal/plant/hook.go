@@ -80,6 +80,29 @@ func Hook(c GatewayClient, o HookOptions) ([]Entry, error) {
 	return entries, writePrivate(o.ConfigPath, b, false)
 }
 
+// UpdateHook rewrites a hook config through fn, keeping the file private and not writing back
+// the default paths LoadHookConfig fills in.
+func UpdateHook(path string, fn func(*gateway.HookConfig) error) error {
+	cfg, err := gateway.LoadHookConfig(path)
+	if err != nil {
+		return err
+	}
+	if cfg.StateFile == path+".state" {
+		cfg.StateFile = ""
+	}
+	if cfg.Contain != nil && cfg.Contain.StateFile == path+".frozen" {
+		cfg.Contain.StateFile = ""
+	}
+	if err := fn(&cfg); err != nil {
+		return err
+	}
+	if err := cfg.Validate(); err != nil {
+		return err
+	}
+	b, _ := json.MarshalIndent(cfg, "", "  ")
+	return writePrivate(path, b, true)
+}
+
 // RefreshHook re-fetches fingerprints for an existing hook config under a new salt, so
 // tripwires planted since are recognized. It returns how many tripwires are covered.
 func RefreshHook(f Fingerprinter, path string) (int, error) {

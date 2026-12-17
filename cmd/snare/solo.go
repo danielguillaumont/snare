@@ -20,6 +20,7 @@ import (
 	"github.com/danielguillaumont/snare/internal/advise"
 	"github.com/danielguillaumont/snare/internal/clientcfg"
 	"github.com/danielguillaumont/snare/internal/gateway"
+	"github.com/danielguillaumont/snare/internal/guard"
 	"github.com/danielguillaumont/snare/internal/plant"
 	"github.com/danielguillaumont/snare/internal/relay"
 	"github.com/danielguillaumont/snare/internal/solo"
@@ -44,6 +45,9 @@ type soloOptions struct {
 	RelayKeyIn io.Reader
 	NoService  bool
 	NoHooks    bool // -hooks=false
+	// Guard is the hook's answer to a tool call carrying one of this machine's secrets
+	// (docs/M28-guard.md): ask, deny, warn, or off.
+	Guard string
 	// down only
 	Purge bool
 	// run runs service-manager commands (tests replace it)
@@ -117,6 +121,7 @@ func upCmd(args []string) error {
 	o, err := soloFlags("up", args, func(fs *flag.FlagSet, o *soloOptions) {
 		fs.StringVar(&repos, "repo", ".", "comma-separated git repositories to plant a honey .env in (\"\" for none); a directory that isn't a git repository is skipped")
 		fs.IntVar(&o.BasePort, "ports", solo.DefaultBasePort, "first of three loopback ports: callback, admin API, dashboard (first run only)")
+		fs.StringVar(&o.Guard, "guard", gateway.GuardAsk, "a tool call carrying one of this machine's secrets: ask, deny, warn or off (docs/M28-guard.md)")
 		fs.StringVar(&o.RelayURL, "relay", "", "your relay's URL from snare relay deploy, ending in its poll path; the key is read from stdin (docs/M25-relay.md)")
 		fs.StringVar(&o.PublicURL, "public-url", "", "public URL that reaches the callback listener, so a honey key used off this machine still calls back (first run only)")
 		fs.BoolVar(&o.NoService, "no-service", false, "start the server as a detached process instead of a background service (doesn't survive a reboot)")
@@ -285,6 +290,19 @@ func runUp(ctx context.Context, o soloOptions, out io.Writer) error {
 			return fmt.Errorf("alert path not verified: %w", err)
 		}
 		fmt.Fprintf(out, "verified    %s\n", msg)
+		switch o.Guard {
+		case "off":
+			if err := plant.UpdateHook(p.HookConfig, func(c *gateway.HookConfig) error { c.Guard = nil; return nil }); err != nil {
+				return err
+			}
+			fmt.Fprintln(out, "guard       off (-guard=off)")
+		case gateway.GuardAsk, gateway.GuardDeny, gateway.GuardWarn:
+			if _, err := armGuard(p.HookConfig, guard.Sources{Home: o.Home, Dirs: o.Repos}, o.Guard, out); err != nil {
+				return fmt.Errorf("guard: %w", err)
+			}
+		default:
+			return fmt.Errorf("-guard %q: want ask, deny, warn or off", o.Guard)
+		}
 	} else if o.NoHooks {
 		fmt.Fprintln(out, "agent hooks off (-hooks=false)")
 	} else {
@@ -578,6 +596,7 @@ func runStatus(ctx context.Context, o soloOptions, out io.Writer) int {
 	case hookInstalled(o.ClaudeSettings, p.HookConfig):
 		fmt.Fprintf(out, "  Claude Code: hook installed (%s)\n", o.ClaudeSettings)
 		hookSkips(p.HookConfig, time.Now(), out)
+		guardStatus(p.HookConfig, time.Now(), out)
 	default:
 		fmt.Fprintf(out, "  Claude Code: NO Snare hook in %s; run snare up\n", o.ClaudeSettings)
 		ok = false
