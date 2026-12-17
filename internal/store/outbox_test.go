@@ -54,6 +54,32 @@ func TestRecordHitShedsWhenOutboxFull(t *testing.T) {
 	}
 }
 
+// docs/M27-hardening.md §3: a tenant whose sink never answers can't shed everyone's alerts.
+func TestOutboxCapIsPerTenant(t *testing.T) {
+	ctx := context.Background()
+	s := open(t)
+	old := MaxPendingPerTenant
+	MaxPendingPerTenant = 2
+	t.Cleanup(func() { MaxPendingPerTenant = old })
+	_, _ = s.db.Exec(`INSERT INTO tenants (id, name, created_at) VALUES ('noisy', 'Noisy', 0), ('quiet', 'Quiet', 0)`)
+	_ = s.Tenant("noisy").CreateToken(ctx, Token{ID: "n1", Kind: "canary_url", Label: "n"})
+	_ = s.Tenant("quiet").CreateToken(ctx, Token{ID: "q1", Kind: "canary_url", Label: "q"})
+	var noisy []bool
+	for i := 0; i < 5; i++ {
+		_, _, _, q, err := s.RecordHit(ctx, Event{TokenID: "n1", Channel: "http", SourceIP: "192.0.2.1", At: time.Now()}, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		noisy = append(noisy, q)
+	}
+	if !noisy[0] || !noisy[1] || noisy[2] || noisy[4] {
+		t.Fatalf("noisy tenant queued %v, want two", noisy)
+	}
+	if _, _, _, q, err := s.RecordHit(ctx, Event{TokenID: "q1", Channel: "http", SourceIP: "192.0.2.2", At: time.Now()}, true); err != nil || !q {
+		t.Fatalf("another tenant's alert was shed: %v %v", q, err)
+	}
+}
+
 func TestExpandIsAtomicAndIdempotent(t *testing.T) {
 	ctx := context.Background()
 	s := open(t)

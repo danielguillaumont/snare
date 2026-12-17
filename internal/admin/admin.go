@@ -623,6 +623,10 @@ func (a *API) testSink(w http.ResponseWriter, r *http.Request) {
 			store.Event{ID: 0, TenantID: v.TenantID(), TokenID: "test", Channel: "test", SourceIP: "192.0.2.1", At: time.Now().UTC()})
 		al.SeverityID, al.Severity = 1, "Informational"
 		if err := s.Send(r.Context(), al); err != nil {
+			var se *alert.StatusError
+			if errors.As(err, &se) && a.Log != nil {
+				a.Log.Warn("sink test failed", "status", se.Code, "excerpt", se.Excerpt) // the operator's log only
+			}
 			writeJSON(w, http.StatusBadGateway, map[string]string{"error": "delivery failed: " + err.Error()})
 			return
 		}

@@ -214,6 +214,23 @@ func TestDNSRecordsTokenAndAnswersBlandly(t *testing.T) {
 	}
 }
 
+// docs/M27-hardening.md §3: one source can't make DNS record without limit.
+func TestDNSRateLimitPerSource(t *testing.T) {
+	s := newSigner(t)
+	r := &rec{}
+	addr := startDNS(t, &DNS{Zone: "cb.example.com", AnswerIP: net.ParseIP("192.0.2.53"), Signer: s, Recorder: r, Log: quiet,
+		PerIPRate: 1, PerIPBurst: 3})
+	tok, _, _ := s.Mint()
+	for i := 0; i < 20; i++ {
+		if resp := query(t, addr, tok+".cb.example.com", dns.TypeA); resp.Rcode != dns.RcodeSuccess || len(resp.Answer) != 1 {
+			t.Fatalf("limited query answered differently: %v", resp)
+		}
+	}
+	if n := len(r.all()); n < 3 || n > 5 {
+		t.Fatalf("recorded %d hits from one source, burst is 3", n)
+	}
+}
+
 func TestDNSRefusesOutOfZone(t *testing.T) {
 	s := newSigner(t)
 	r := &rec{}
