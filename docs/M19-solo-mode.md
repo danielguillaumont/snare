@@ -23,9 +23,10 @@ this laptop becomes a desktop notification.
 `snare up` makes this machine armed and verified, and is safe to run again. In order:
 
 1. **State directory.** `~/.snare/solo/` (`-home D` for another), created 0700. It holds:
-   - `server.conf` (0600; `solo.env` before 0.12, see [Snare's own keys](#snares-own-keys)): fresh keys from the same generator as `snare keygen`, the listen
-     addresses and the solo settings below;
-   - `snare.db`, `server.log` and `notifications.log`.
+   - `server.conf` (0600; `solo.env` before 0.12, see [Snare's own keys](#snares-own-keys)): the listen
+     addresses and the solo settings below. Before 0.14 it also held the keys;
+   - `snare.db` (0600), which holds fresh keys from the same generator as `snare keygen`,
+     as raw bytes ([M26](M26-own-state.md)), and `server.log` and `notifications.log`.
 
    On a second run the existing keys are kept.
 2. **Server.** `snare serve -env server.conf` runs as a per-user background service:
@@ -159,8 +160,9 @@ What this does not do, and why:
   then can't start before login. Not now; revisit if a design partner's setup needs it.
 - **Listing tripwires** with the admin key stays possible and silent. Reads aren't alerted,
   because the CLI reads them all the time.
-- **Revisited in [M26](M26-own-state.md):** content hunts are measured with real scanners and
-  the keys move out of `server.conf`. M26 also explains why read notifications stay out.
+- **Revisited in [M26](M26-own-state.md):** the keys moved out of `server.conf` into
+  `snare.db` as raw bytes, and content hunts (5 greps, gitleaks, TruffleHog) are measured on
+  three OSes. M26 also explains why read notifications stay out.
 
 ### Off-machine use: relay or not
 
@@ -190,9 +192,9 @@ runs.
   all three OSes; the unit files themselves are covered by golden tests. Real registration is
   checked by hand on the development laptop (Windows) and recorded in Results.
 
-- **Snare's key file can be read by anything running as the user.** The rename keeps it off
-  name-based hunts, and muting is visible, but a process that greps file contents finds the
-  key (§ Snare's own keys).
+- **Snare's state can be read by anything running as the user.** Name hunts miss it, and
+  since M26 so do content hunts. Muting is visible. A process that knows Snare can still open
+  `snare.db` and read the keys ([M26 §1](M26-own-state.md#1-two-attackers-and-what-each-can-be-denied)).
 
 ## 4. Exit criterion ($0)
 
