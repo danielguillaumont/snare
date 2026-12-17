@@ -29,7 +29,7 @@ $ snare status    # what is armed, when each path was last verified, recent touc
 $ snare down
 ```
 
-`snare up` also runs [**guard**](docs/M28-guard.md): it reads this repo's `.env` files,
+From the next release (on `main` now), `snare up` also runs [**guard**](docs/M28-guard.md): it reads this repo's `.env` files,
 `~/.aws/credentials`, `~/.npmrc`, gh, Docker and SSH keys, keeps only salted fingerprints, and
 from then on Claude Code asks you before running a tool call that carries one of them:
 

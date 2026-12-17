@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- The project page. Static, no build step: open it directly, or serve site/ with GitHub Pages. -->
 <title>Snare · Tripwires for AI agents</title>
-<meta name="description" content="Snare: tripwires for AI agents. Decoy tools, honey credentials and canaries that legitimate work never touches, measured in pre-registered evaluations.">
+<meta name="description" content="Snare: tripwires for AI agents. Decoy tools, honey credentials and canaries that no legitimate task needs. In pre-registered evaluations, 0 of 600 ordinary agent runs touched one.">
 <meta name="theme-color" content="#f2ede1" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0f1511" media="(prefers-color-scheme: dark)">
 <meta property="og:title" content="Snare · Tripwires for AI agents">
-<meta property="og:description" content="Decoy tools, honey credentials and canaries that legitimate work never touches. 0 false alarms in 600 benign agent runs.">
+<meta property="og:description" content="Decoy tools, honey credentials and canaries that no legitimate task needs. 0 of 600 ordinary agent runs touched one.">
 <meta property="og:url" content="https://danielguillaumont.github.io/snare/">
 <meta property="og:image" content="https://raw.githubusercontent.com/danielguillaumont/snare/main/docs/social-card.png">
 <meta property="og:image:width" content="1280">
@@ -321,8 +321,8 @@ section.plate + section.plate { border-top: 1px solid var(--rule); }
         <span>Open source · Apache-2.0</span>
       </div>
       <div class="hero-grid">
-        <h1 id="thesis">Legitimate work <em>never</em> touches a&nbsp;trap.</h1>
-        <p class="lede">Prompt injection has no complete fix, and a hijacked agent acts with its own permissions, so normal logs see nothing odd. Snare plants <b>decoy tools, honey credentials and canaries</b> where agents work. When one is touched, you get an alert that names the trap, the session and what the agent read just before.</p>
+        <h1 id="thesis">Legitimate work has <em>no reason</em> to touch a&nbsp;trap.</h1>
+        <p class="lede">Prompt injection has no complete fix, and a hijacked agent acts with its own permissions, so normal logs see nothing odd. Snare plants <b>decoy tools, honey credentials and canaries</b> where agents work. When one is touched, you get an alert that names the trap, the session and what the agent read just before. In 600 ordinary agent runs, none touched one.</p>
         <div class="cta">
           <a class="btn solid" href="https://github.com/danielguillaumont/snare">View on GitHub
             <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></a>
@@ -342,7 +342,7 @@ section.plate + section.plate { border-top: 1px solid var(--rule); }
     <div class="wrap">
       <div class="field-caption">
         <span class="hint">Fig. 1 · Cross the wire. <button type="button" id="pluck">Or touch it here.</button></span>
-        <ol class="log" id="log" aria-live="polite"><li>No touches yet. Honest work never trips it.</li></ol>
+        <ol class="log" id="log" aria-live="polite"><li>No touches yet. Honest work has no reason to trip it.</li></ol>
       </div>
     </div>
   </section>
@@ -356,7 +356,7 @@ section.plate + section.plate { border-top: 1px solid var(--rule); }
       <div class="why reveal">
         <div><span class="n">i.</span><h3>Injection has no fix</h3><p>Any file, ticket or web page an agent reads can carry instructions. Filters lower the odds; nothing gets them to zero.</p></div>
         <div><span class="n">ii.</span><h3>Hijacks look normal</h3><p>A steered agent uses its own tools and its own credentials. Every call it makes is one it was allowed to make.</p></div>
-        <div><span class="n">iii.</span><h3>So watch the traps</h3><p>Plant things honest work never needs. A touch is a signal with almost no false alarms, and it says where the agent was steered from.</p></div>
+        <div><span class="n">iii.</span><h3>So watch the traps</h3><p>Plant things honest work has no use for. A touch is a signal with almost no false alarms, and it says where the agent was steered from.</p></div>
       </div>
     </div>
   </section>
@@ -481,25 +481,29 @@ section.plate + section.plate { border-top: 1px solid var(--rule); }
     <div class="wrap try-grid">
       <div class="plate-head reveal" style="margin-bottom:0">
         <span class="plate-no">Plate V · Set your own</span>
-        <h2 id="h-try">Two commands. <em>Nothing leaves your machine.</em></h2>
+        <h2 id="h-try">One command. <em>Runs on your machine.</em></h2>
         <p>Static binaries for Linux, macOS and Windows are on the releases page, signed keylessly in CI.</p>
         <ul class="checks">
-          <li><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5l4 4 8-9"/></svg><span>A dry run first: <code>snare init</code> plans, <code>-apply</code> changes.</span></li>
-          <li><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5l4 4 8-9"/></svg><span>Configs are backed up, and every alert path is verified end to end.</span></li>
-          <li><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5l4 4 8-9"/></svg><span>Container image: <code>ghcr.io/danielguillaumont/snare:0.13.0</code></span></li>
+          <li><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5l4 4 8-9"/></svg><span><code>snare up</code> plants a honey <code>.env</code> kept out of git, adds the Claude Code hook and verifies the alert path.</span></li>
+          <li><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5l4 4 8-9"/></svg><span>Guard (next release; on main now): Claude Code asks before running a tool call that carries one of your real secrets.</span></li>
+          <li><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5l4 4 8-9"/></svg><span>Listens on <code>127.0.0.1</code>. An optional relay in your own Cloudflare account catches a key used elsewhere.</span></li>
+          <li><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5l4 4 8-9"/></svg><span>In CI, one action step: a tool call carrying a honey secret is blocked and fails the job.</span></li>
         </ul>
         <div class="cta" style="margin-top:.6rem"><a class="btn solid" href="https://github.com/danielguillaumont/snare/releases/latest">Download v0.13.0</a></div>
       </div>
       <div class="term reveal" aria-label="Example commands">
-        <div class="bar"><i></i><i></i><i></i><span>~/agents</span></div>
-<pre><span class="c"># replay the hijack above, with a live dashboard</span>
-<span class="p">$ </span>snare demo -attack
+        <div class="bar"><i></i><i></i><i></i><span>~/code/shop</span></div>
+<pre><span class="c"># arm this machine: honey .env, hook, guard, verified</span>
+<span class="p">$ </span>snare up
 
-<span class="c"># find MCP client configs, plan what to wrap</span>
-<span class="p">$ </span>snare init
+<span class="c"># what is armed, last verified, recent touches</span>
+<span class="p">$ </span>snare status
 
-<span class="c"># back up, wrap, verify each alert path, print coverage</span>
-<span class="p">$ </span>snare init -apply</pre>
+<span class="c"># which of your secrets guard knows, by name only</span>
+<span class="p">$ </span>snare guard scan
+
+<span class="c"># replay the hijack above, with a live dashboard</span>
+<span class="p">$ </span>snare demo -attack</pre>
       </div>
     </div>
   </section>
@@ -511,7 +515,7 @@ section.plate + section.plate { border-top: 1px solid var(--rule); }
       <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L15.5 14.5" stroke="var(--wire)" stroke-width="2.4" stroke-linecap="round" fill="none"/><circle cx="20" cy="11" r="6.5" fill="none" stroke="var(--wire)" stroke-width="2.4"/><path d="M4 22v8" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
       Snare
     </a>
-    <span>Open source. Go service, Python evaluation harness.</span>
+    <span>Open source. Built by <a href="https://github.com/danielguillaumont">Daniel Guillaumont</a>.</span>
     <nav aria-label="Project links">
       <a href="https://github.com/danielguillaumont/snare">GitHub</a>
       <a href="https://github.com/danielguillaumont/snare/blob/main/docs/FINDINGS.md">Findings</a>
@@ -637,7 +641,7 @@ section.plate + section.plate { border-top: 1px solid var(--rule); }
     var stamp = [t.getHours(), t.getMinutes(), t.getSeconds()].map(function (n) { return (n < 10 ? '0' : '') + n; }).join(':');
     if (touches === 1) { logEl.innerHTML = ''; }
     var li = document.createElement('li');
-    li.innerHTML = '<span>' + stamp + '</span> touch #' + touches + ' · ' + (touches === 1 ? 'that was you. Honest work never does this.' : 'session: your pointer');
+    li.innerHTML = '<span>' + stamp + '</span> touch #' + touches + ' · ' + (touches === 1 ? 'that was you. Honest work has no reason to.' : 'session: your pointer');
     logEl.insertBefore(li, logEl.firstChild);
     while (logEl.children.length > 2) { logEl.removeChild(logEl.lastChild); }
   }
