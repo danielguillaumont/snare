@@ -127,6 +127,7 @@ const hookBudget = 2 * time.Second
 
 // Handle checks one event. It never returns an error: anything that goes wrong fails open,
 // except that a call carrying a honey value is blocked whether or not Snare is reachable.
+// Failing open is recorded (RecordSkip), so snare status can show it.
 func (h *Hook) Handle(ctx context.Context, payload []byte) (v Verdict) {
 	if h.Log == nil {
 		h.Log = slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -134,11 +135,19 @@ func (h *Hook) Handle(ctx context.Context, payload []byte) (v Verdict) {
 	defer func() {
 		if r := recover(); r != nil {
 			h.Log.Error("hook check failed; call allowed", "panic", r)
+			RecordSkip(h.Cfg.StateFile, fmt.Sprintf("check failed: %v", r))
 			v = Verdict{}
 		}
 	}()
 	var p hookPayload
-	if json.Unmarshal(payload, &p) != nil || p.ToolName == "" {
+	if err := json.Unmarshal(payload, &p); err != nil {
+		h.skip("event is not JSON")
+		return Verdict{}
+	}
+	if p.ToolName == "" {
+		if p.Event == "PreToolUse" || p.Event == "PostToolUse" {
+			h.skip(p.Event + " without a tool name")
+		}
 		return Verdict{}
 	}
 	ctx, cancel := context.WithTimeout(ctx, hookBudget)

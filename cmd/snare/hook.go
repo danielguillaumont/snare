@@ -15,10 +15,6 @@ import (
 	"github.com/danielguillaumont/snare/internal/gateway"
 )
 
-// maxHookPayload bounds what a hook run reads from stdin. A tool result bigger than this is
-// truncated, not rejected: the call goes ahead either way.
-const maxHookPayload = 16 << 20
-
 // hookCmd is snare hook (docs/M18-agent-hooks.md): run as an agent's PreToolUse/PostToolUse
 // hook, or install it into a Claude Code settings file.
 func hookCmd(args []string) error {
@@ -46,10 +42,7 @@ func runHook(args []string, stdin io.Reader, stderr io.Writer) int {
 	cfg, err := gateway.LoadHookConfig(*config)
 	if err != nil {
 		fmt.Fprintln(stderr, "snare hook:", err, "(call allowed)")
-		return 0
-	}
-	payload, err := io.ReadAll(io.LimitReader(stdin, maxHookPayload))
-	if err != nil {
+		gateway.RecordSkip(*config+".state", "config: "+err.Error())
 		return 0
 	}
 	h := &gateway.Hook{Cfg: cfg}
@@ -58,7 +51,7 @@ func runHook(args []string, stdin io.Reader, stderr io.Writer) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if v := h.Handle(ctx, payload); v.Block {
+	if v := h.HandleInput(ctx, stdin); v.Block {
 		fmt.Fprintln(stderr, v.Reason)
 		return 2
 	}

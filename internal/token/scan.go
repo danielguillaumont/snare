@@ -48,6 +48,29 @@ func runs(text string, class *[256]bool, minLen, limit int) []string {
 	return out
 }
 
+// exactRuns returns up to limit maximal runs of class bytes exactly n long, left to right:
+// values that stand alone, as a pasted key does. Scanners check these before sliding
+// windows over longer runs, so padding can't use up a budget ahead of them
+// (docs/M27-hardening.md §1).
+func exactRuns(text string, class *[256]bool, n, limit int) []string {
+	var out []string
+	for i := 0; i < len(text) && len(out) < limit; {
+		if !class[text[i]] {
+			i++
+			continue
+		}
+		j := i + 1
+		for j < len(text) && class[text[j]] {
+			j++
+		}
+		if j-i == n {
+			out = append(out, text[i:j])
+		}
+		i = j
+	}
+	return out
+}
+
 // v1Candidates returns up to limit leftmost, non-overlapping matches of snr[a-z2-7]{32}.
 func v1Candidates(text string, limit int) []string {
 	var out []string
@@ -72,3 +95,9 @@ func v1Candidates(text string, limit int) []string {
 	}
 	return out
 }
+
+// bodyScans are the two v2 body encodings: base32 and hex.
+var bodyScans = []struct {
+	class *[256]bool
+	n     int
+}{{&b32Class, b32Len}, {&hexClass, hexLen}}

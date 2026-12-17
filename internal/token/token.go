@@ -283,7 +283,11 @@ func (s *Signer) Verify(tok string) (string, error) {
 }
 
 // Find returns the ID of the first valid token embedded anywhere in text (host, path, query
-// name), whatever its prefix. Forged candidates are skipped, so they can't mask a real token.
+// name), whatever its prefix. Forged candidates are skipped. Candidates are checked in order
+// of what they cost an attacker to fake (docs/M27-hardening.md §1.1): values standing alone
+// first, then windows inside longer runs. A token standing alone is missed only behind more
+// than maxAttempts standalone decoys in the same text; scan separate fields with
+// MatchFields so junk in one can't hide a token in another.
 func (s *Signer) Find(text string) (id string, ok bool) {
 	m, ok, _ := s.find(text)
 	return m.ID, ok
@@ -293,6 +297,20 @@ func (s *Signer) Find(text string) (id string, ok bool) {
 func (s *Signer) Match(text string) (Match, bool) {
 	m, ok, _ := s.find(text)
 	return m, ok
+}
+
+// MatchFields is Match over each field with its own budget: padding one header can't use up
+// the checks for another.
+func (s *Signer) MatchFields(fields ...string) (Match, bool) {
+	for _, f := range fields {
+		if f == "" {
+			continue
+		}
+		if m, ok, _ := s.find(f); ok {
+			return m, true
+		}
+	}
+	return Match{}, false
 }
 
 // find is Match plus the number of MAC computations spent, so tests can hold the cap. Each
@@ -314,7 +332,7 @@ func (s *Signer) find(text string) (m Match, ok bool, attempts int) {
 		}
 		return false
 	}
-	for _, c := range v1Candidates(text, 8) {
+	for _, c := range v1Candidates(text, maxAttempts) {
 		if attempts >= maxAttempts {
 			return Match{}, false, attempts
 		}
@@ -322,17 +340,26 @@ func (s *Signer) find(text string) (m Match, ok bool, attempts int) {
 			return m, true, attempts
 		}
 	}
-	for _, scan := range []struct {
-		class *[256]bool
-		n     int
-	}{{&b32Class, b32Len}, {&hexClass, hexLen}} {
-		for _, run := range runs(text, scan.class, scan.n, 16) {
+	check := func(w string) bool {
+		return try(func(k int) (Match, int, error) { return s.verifyBodyKeys(w, k) })
+	}
+	for _, scan := range bodyScans {
+		for _, w := range exactRuns(text, scan.class, scan.n, maxAttempts) {
+			if attempts >= maxAttempts {
+				return Match{}, false, attempts
+			}
+			if check(w) {
+				return m, true, attempts
+			}
+		}
+	}
+	for _, scan := range bodyScans {
+		for _, run := range runs(text, scan.class, scan.n+1, 16) {
 			for off := 0; off+scan.n <= len(run); off++ {
 				if attempts >= maxAttempts {
 					return Match{}, false, attempts
 				}
-				w := run[off : off+scan.n]
-				if try(func(k int) (Match, int, error) { return s.verifyBodyKeys(w, k) }) {
+				if check(run[off : off+scan.n]) {
 					return m, true, attempts
 				}
 			}

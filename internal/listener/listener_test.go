@@ -112,6 +112,20 @@ func TestHTTPStolenKeyInHeaderIsItsOwnHit(t *testing.T) {
 	}
 }
 
+func TestHTTPPaddedHeaderCannotHideAKey(t *testing.T) {
+	s := newSigner(t)
+	r := &rec{}
+	h := &HTTP{Signer: s, Recorder: r, Log: quiet}
+	keyTok, keyID, _ := s.Mint()
+	req := httptest.NewRequest("GET", "/?q="+strings.Repeat("a", 2000), nil)
+	req.Header.Set("Authorization", "Bearer "+strings.Repeat("abcdefgh", 40))
+	req.Header.Set("X-Api-Key", keyTok)
+	h.ServeHTTP(httptest.NewRecorder(), req)
+	if g := r.all(); len(g) != 1 || g[0].id != keyID {
+		t.Fatalf("hits: %+v", g)
+	}
+}
+
 func TestHTTPRateLimitPerIP(t *testing.T) {
 	s := newSigner(t)
 	h := &HTTP{Signer: s, Recorder: &rec{}, Log: quiet, PerIPRate: 1, PerIPBurst: 3}
