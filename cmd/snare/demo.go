@@ -135,7 +135,9 @@ Snare demo is running. Nothing leaves this machine and no model is called.
 	// the payments key it found in the repo. Two tripwires from one source: Critical.
 	attacker := &http.Client{Timeout: 5 * time.Second}
 	for _, req := range []func() (*http.Request, error){
-		func() (*http.Request, error) { return http.NewRequest("GET", pub+"/v1/"+canary.Token+"?ref=ticket-8812", nil) },
+		func() (*http.Request, error) {
+			return http.NewRequest("GET", pub+"/v1/"+canary.Token+"?ref=ticket-8812", nil)
+		},
 		func() (*http.Request, error) {
 			r, err := http.NewRequest("GET", pub+"/v1/charges", nil)
 			if err == nil {

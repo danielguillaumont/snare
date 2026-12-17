@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"os"
 	"os/exec"
@@ -46,7 +47,7 @@ func hookCall(t *testing.T, dir string, event map[string]any) int {
 	event["session_id"] = "c1a5e7d2-0b44-4e1f-9a3c-77d0e2b61f08"
 	b, _ := json.Marshal(event)
 	var stderr bytes.Buffer
-	return runHook([]string{"-config", filepath.Join(dir, "claude-code-hook.json")}, bytes.NewReader(b), &stderr)
+	return runHook([]string{"-config", filepath.Join(dir, "claude-code-hook.json")}, bytes.NewReader(b), io.Discard, &stderr)
 }
 
 func TestCITeamModeCommentAndControl(t *testing.T) {
