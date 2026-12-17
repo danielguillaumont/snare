@@ -128,3 +128,49 @@ func TestStoreCursorExpiryAndCaps(t *testing.T) {
 		t.Fatalf("after expiry: %+v", b.Envelopes)
 	}
 }
+
+// docs/M27-hardening.md §2: a flood can't hold the store for a week.
+func TestStoreAckDeletesAndPerSourceCap(t *testing.T) {
+	ctx := context.Background()
+	c := &clock{time.Date(2026, 12, 16, 10, 0, 0, 0, time.UTC)}
+	s := openStore(t, c)
+	s.MaxStored, s.MaxPerDay, s.MaxPerSource = 10, 100, 3
+
+	// One source fills its share; others still get in.
+	for i := 0; i < 5; i++ {
+		_, _ = s.Add(ctx, Envelope{Path: "/flood", IP: "198.51.100.7"})
+	}
+	for _, ip := range []string{"203.0.113.1", "2001:db8:1:2:aaaa::1", "2001:db8:1:2:bbbb::2", "2001:db8:1:3::1"} {
+		_, _ = s.Add(ctx, Envelope{Path: "/hit", IP: ip})
+	}
+	b, _ := s.After(ctx, 0, 100)
+	if len(b.Envelopes) != 7 || b.Dropped != 2 {
+		t.Fatalf("per-source cap: %d stored, %d dropped", len(b.Envelopes), b.Dropped)
+	}
+	// IPv6 addresses in one /64 are one source.
+	for i := 0; i < 3; i++ {
+		_, _ = s.Add(ctx, Envelope{Path: "/v6", IP: "2001:db8:1:2::" + string(rune('a'+i))})
+	}
+	b, _ = s.After(ctx, 0, 100)
+	if len(b.Envelopes) != 8 || b.Dropped != 4 {
+		t.Fatalf("/64 grouping: %d stored, %d dropped", len(b.Envelopes), b.Dropped)
+	}
+
+	// Acknowledging frees the store: envelopes the laptop has are deleted.
+	last := b.Envelopes[len(b.Envelopes)-1].ID
+	if err := s.Ack(ctx, last); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ = s.After(ctx, 0, 100); len(b.Envelopes) != 0 {
+		t.Fatalf("after ack: %+v", b.Envelopes)
+	}
+	_, _ = s.Add(ctx, Envelope{Path: "/next", IP: "192.0.2.50"})
+	if b, _ = s.After(ctx, last, 100); len(b.Envelopes) != 1 || b.Envelopes[0].ID <= last {
+		t.Fatalf("ids after ack: %+v", b.Envelopes)
+	}
+	// The next day each source starts again.
+	c.t = c.t.Add(24 * time.Hour)
+	if ok, _ := s.Add(ctx, Envelope{Path: "/flood", IP: "198.51.100.7"}); !ok {
+		t.Fatal("source cap did not reset")
+	}
+}

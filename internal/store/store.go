@@ -289,6 +289,17 @@ func (s *Store) migrate() error {
 	if _, err := s.db.Exec(relaySchema); err != nil {
 		return fmt.Errorf("store: relay schema: %w", err)
 	}
+	for _, m := range relayColumns {
+		ok, err := s.hasColumn("relay_state", m.column)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			if _, err := s.db.Exec(m.ddl); err != nil {
+				return fmt.Errorf("store: migrate relay_state.%s: %w", m.column, err)
+			}
+		}
+	}
 	if _, err := s.db.Exec(indexes); err != nil {
 		return fmt.Errorf("store: indexes: %w", err)
 	}

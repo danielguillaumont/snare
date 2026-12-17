@@ -527,6 +527,9 @@ func runStatus(ctx context.Context, o soloOptions, out io.Writer) int {
 			if rs.Dropped > 0 {
 				fmt.Fprintf(out, "; %d requests dropped at the relay's caps (a flood can hide a hit)", rs.Dropped)
 			}
+			if rs.Skipped > 0 {
+				fmt.Fprintf(out, "; %d relayed request(s) could not be recorded here and were skipped (see the server log)", rs.Skipped)
+			}
 			fmt.Fprintln(out)
 		}
 	}

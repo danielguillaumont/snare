@@ -12,7 +12,6 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
-
 )
 
 var quiet = slog.New(slog.NewTextHandler(io.Discard, nil))

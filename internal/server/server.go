@@ -224,9 +224,11 @@ func Start(cfg Config, log *slog.Logger) (*Server, error) {
 		ops = append(ops, alert.Target{Ref: "op:webhook", Sink: alert.WebhookSink{URL: cfg.WebhookURL, Secret: cfg.WebhookSecret}})
 	}
 	var onMute func(store.Token)
+	var onRelayDrop func(context.Context, int64) error
 	if cfg.Notify == "desktop" || cfg.Notify == "log" {
 		desk := alert.DesktopSink{LogPath: cfg.NotifyLog, LogOnly: cfg.Notify == "log"}
 		ops = append(ops, alert.Target{Ref: "op:desktop", Sink: desk})
+		onRelayDrop = func(ctx context.Context, n int64) error { return desk.Notice(ctx, alert.RelayDropNotice(n)) }
 		// Muting is never silent (docs/M19-solo-mode.md, Snare's own keys).
 		onMute = func(tok store.Token) {
 			go func() {
@@ -304,7 +306,7 @@ func Start(cfg Config, log *slog.Logger) (*Server, error) {
 		origin, _ := relay.Origin(cfg.RelayURL)
 		api.Relay = &admin.RelayInfo{Host: strings.TrimPrefix(strings.TrimPrefix(origin, "https://"), "http://"), Every: every}
 		api.LocalCallbackURL = "http://" + s.HTTPAddr
-		s.relayPoll = startRelayPoller(relay.Client{URL: cfg.RelayURL, Key: cfg.RelayKey}, httpListener, st, every, log)
+		s.relayPoll = startRelayPoller(relay.Client{URL: cfg.RelayURL, Key: cfg.RelayKey}, httpListener, st, every, log, onRelayDrop)
 	}
 	s.adminSrv = &http.Server{Handler: api.Handler(), ReadHeaderTimeout: 5 * time.Second}
 	go s.serveHTTP(s.adminSrv, adminLn, "admin")

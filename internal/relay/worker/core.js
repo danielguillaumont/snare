@@ -9,13 +9,25 @@ export const MAX_UA_BYTES = 256;
 export const MAX_AUTH_BYTES = 1024;
 export const DEFAULT_MAX_STORED = 2000;
 export const DEFAULT_MAX_PER_DAY = 1000;
+export const DEFAULT_MAX_PER_SOURCE = 100; // per client address (IPv6: per /64) per day
 export const TTL_MS = 7 * 24 * 3600 * 1000;
 export const MAX_BATCH = 500;
 
 export const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS envelopes (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, body TEXT NOT NULL)",
   "CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v INTEGER NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS sources (k TEXT PRIMARY KEY, day INTEGER NOT NULL, n INTEGER NOT NULL)",
 ];
+
+// sourceKey is the address a per-source cap counts: IPv4 as is, IPv6 by its /64.
+export function sourceKey(ip) {
+  ip = (ip || "").split("%")[0];
+  if (!ip.includes(":") || ip.includes(".")) return ip;
+  const [l, r = ""] = ip.split("::");
+  const left = l ? l.split(":") : [], right = ip.includes("::") && r ? r.split(":") : [];
+  const all = [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right];
+  return all.slice(0, 4).map((h) => parseInt(h || "0", 16).toString(16)).join(":") + "::/64";
+}
 
 export function answer() {
   return new Response(ANSWER_BODY, { status: 200, headers: { "Content-Type": "application/json" } });
@@ -74,8 +86,13 @@ export function add(db, e, now, caps) {
   const day = Math.floor(now / 86400000);
   let count = meta(db, "day") === day ? meta(db, "day_count") : 0;
   const stored = Number(db.exec("SELECT COUNT(*) AS n FROM envelopes")[0].n);
-  const kept = stored < caps.maxStored && count < caps.maxPerDay;
+  db.exec("DELETE FROM sources WHERE day <> ?", day);
+  const src = sourceKey(e.ip);
+  const row = db.exec("SELECT n FROM sources WHERE k = ?", src);
+  const fromSrc = row.length ? Number(row[0].n) : 0;
+  const kept = stored < caps.maxStored && count < caps.maxPerDay && fromSrc < (caps.maxPerSource ?? DEFAULT_MAX_PER_SOURCE);
   if (kept) {
+    db.exec("INSERT INTO sources (k, day, n) VALUES (?, ?, 1) ON CONFLICT(k) DO UPDATE SET n = n + 1", src, day);
     const c = clip(e);
     const body = {
       id: 0, at: new Date(now).toISOString(), ip: c.ip, method: c.method, host: c.host, path: c.path,
@@ -91,6 +108,11 @@ export function add(db, e, now, caps) {
   setMeta(db, "day", day);
   setMeta(db, "day_count", count);
   return kept;
+}
+
+// ack deletes the envelopes up to id, which the laptop has stored (docs/M27-hardening.md §2).
+export function ack(db, id) {
+  db.exec("DELETE FROM envelopes WHERE id <= ?", id);
 }
 
 export function after(db, cursor, limit, now) {
@@ -115,7 +137,7 @@ export function validate(cfg) {
   if ((cfg.key || "").length < 32) throw new Error("RELAY_KEY must be at least 32 characters");
 }
 
-// handle answers one request. store is { add(envelope) -> bool, after(cursor) -> batch }.
+// handle answers one request. store is { add(envelope) -> bool, ack(id), after(cursor) -> batch }.
 export async function handle(request, cfg, store) {
   const url = new URL(request.url);
   if (request.body) await request.arrayBuffer().catch(() => {}); // bodies are never kept
@@ -131,6 +153,7 @@ export async function handle(request, cfg, store) {
       }
       cursor = Number(a);
     }
+    if (cursor > 0) await store.ack(cursor); // polling after an id acknowledges it
     const b = await store.after(cursor);
     return new Response(JSON.stringify({ url_path: cfg.urlPath, dropped: b.dropped, envelopes: b.envelopes }),
       { status: 200, headers: { "Content-Type": "application/json" } });

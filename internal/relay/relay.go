@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"net/http"
+	"net/netip"
 	"strings"
 	"time"
 )
@@ -26,9 +27,12 @@ const (
 const (
 	DefaultMaxStored = 2000
 	DefaultMaxPerDay = 1000
-	TTL              = 7 * 24 * time.Hour
-	MaxBatch         = 500
-	MinKeyLen        = 32
+	// DefaultMaxPerSource caps what one client address (an IPv6 /64) can have stored per day,
+	// so one sender can't use the whole daily cap (docs/M27-hardening.md §2).
+	DefaultMaxPerSource = 100
+	TTL                 = 7 * 24 * time.Hour
+	MaxBatch            = 500
+	MinKeyLen           = 32
 )
 
 // Envelope is one recorded request.
@@ -59,8 +63,8 @@ type Config struct {
 	PollPath string // "/" + 32 hex characters, generated at deploy time
 	Key      string // the poll key
 
-	MaxStored, MaxPerDay int  // zero: the defaults
-	TrustProxy           bool // take the client address from the last X-Forwarded-For entry
+	MaxStored, MaxPerDay, MaxPerSource int  // zero: the defaults
+	TrustProxy                         bool // take the client address from the last X-Forwarded-For entry
 }
 
 // Validate checks the settings a relay can't work safely without.
@@ -103,6 +107,19 @@ func Clip(e Envelope) Envelope {
 		room -= len(*f)
 	}
 	return e
+}
+
+// SourceKey is the address a per-source cap counts: IPv4 as is, IPv6 by its /64.
+func SourceKey(ip string) string {
+	a, err := netip.ParseAddr(ip)
+	if err != nil || a.Is4() || a.Is4In6() {
+		return ip
+	}
+	p, err := a.Prefix(64)
+	if err != nil {
+		return ip
+	}
+	return p.String()
 }
 
 func cut(s string, n int) string {
