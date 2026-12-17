@@ -113,14 +113,21 @@ type Verdict struct {
 
 // Hook handles one hook event.
 type Hook struct {
-	Cfg  HookConfig
+	Cfg HookConfig
+	// Agent picks the adapter (docs/M30-agents.md): AgentClaude (or empty), AgentCursor,
+	// AgentCodex.
+	Agent string
+	// SelfCheck marks snare up's own check of the installed hook: it doesn't count as the
+	// agent having run it (docs/M30-agents.md §6).
+	SelfCheck bool
 	HTTP *http.Client
 	Log  *slog.Logger
 	Now  func() time.Time
 }
 
-// hookPayload is the part of Claude Code's hook input the checks use
-// (https://code.claude.com/docs/en/hooks).
+// hookPayload is the part of a hook event the checks use, in Claude Code's field names
+// (https://code.claude.com/docs/en/hooks). Codex sends the same fields; Cursor's adapter fills
+// them from its own (hook_agents.go).
 type hookPayload struct {
 	SessionID      string          `json:"session_id"`
 	PermissionMode string          `json:"permission_mode"`
@@ -128,6 +135,11 @@ type hookPayload struct {
 	ToolName       string          `json:"tool_name"`
 	Input          json.RawMessage `json:"tool_input"`
 	Response       json.RawMessage `json:"tool_response"`
+
+	// Set by the adapter.
+	Phase   string `json:"-"` // phasePre, phasePost, or empty for an event Snare ignores
+	CanAsk  bool   `json:"-"` // the agent honors an "ask" answer for this event
+	Covered bool   `json:"-"` // another event already checks this call (Cursor, §3)
 }
 
 // hookBudget bounds the callbacks one hook run sends, so a dead Snare never stalls the agent
@@ -137,7 +149,12 @@ const hookBudget = 2 * time.Second
 // Handle checks one event. It never returns an error: anything that goes wrong fails open,
 // except that a call carrying a honey value is blocked whether or not Snare is reachable.
 // Failing open is recorded (RecordSkip), so snare status can show it.
-func (h *Hook) Handle(ctx context.Context, payload []byte) (v Verdict) {
+func (h *Hook) Handle(ctx context.Context, payload []byte) Verdict {
+	v, _ := h.handle(ctx, payload)
+	return v
+}
+
+func (h *Hook) handle(ctx context.Context, payload []byte) (v Verdict, p hookPayload) {
 	if h.Log == nil {
 		h.Log = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}
@@ -148,26 +165,25 @@ func (h *Hook) Handle(ctx context.Context, payload []byte) (v Verdict) {
 			v = Verdict{}
 		}
 	}()
-	var p hookPayload
-	if err := json.Unmarshal(payload, &p); err != nil {
+	p, ok := h.read(payload)
+	if !ok {
 		h.skip("event is not JSON")
-		return Verdict{}
+		return Verdict{}, p
+	}
+	if p.Phase == "" || p.Covered {
+		return Verdict{}, p
 	}
 	if p.ToolName == "" {
-		if p.Event == "PreToolUse" || p.Event == "PostToolUse" {
-			h.skip(p.Event + " without a tool name")
-		}
-		return Verdict{}
+		h.skip(p.Event + " without a tool name")
+		return Verdict{}, p
 	}
 	ctx, cancel := context.WithTimeout(ctx, hookBudget)
 	defer cancel()
-	switch p.Event {
-	case "PreToolUse":
-		return h.pre(ctx, p)
-	case "PostToolUse":
-		h.post(ctx, p)
+	if p.Phase == phasePre {
+		return h.pre(ctx, p), p
 	}
-	return Verdict{}
+	h.post(ctx, p)
+	return Verdict{}, p
 }
 
 func (h *Hook) matcher() *token.Matcher {
@@ -204,7 +220,7 @@ func (h *Hook) pre(ctx context.Context, p hookPayload) Verdict {
 	if h.Cfg.blocks() {
 		action = "blocked"
 		if c := h.Cfg.Contain; c != nil && c.StateFile != "" {
-			if err := writeFrozen(c.StateFile, Frozen{At: h.now().UTC(), Session: hookSession(p.SessionID), Stage: "exfiltration", Tool: contextSafe(p.ToolName)}); err != nil {
+			if err := writeFrozen(c.StateFile, Frozen{At: h.now().UTC(), Session: h.session(p.SessionID), Stage: "exfiltration", Tool: contextSafe(p.ToolName)}); err != nil {
 				h.Log.Error("containment state not written", "err", err)
 			} else {
 				action = "frozen"
@@ -212,7 +228,7 @@ func (h *Hook) pre(ctx context.Context, p hookPayload) Verdict {
 		}
 	}
 	st := h.loadState()
-	h.send(ctx, body, "egress", p, action, st.session(hookSession(p.SessionID)))
+	h.send(ctx, body, "egress", p, action, st.session(h.session(p.SessionID)))
 	if action == "" {
 		return Verdict{}
 	}
@@ -230,7 +246,7 @@ func (h *Hook) post(ctx context.Context, p hookPayload) {
 	unlock, locked := lockFile(h.Cfg.StateFile + ".lock")
 	defer unlock()
 	st := h.loadState()
-	sid := hookSession(p.SessionID)
+	sid := h.session(p.SessionID)
 	sess := st.session(sid)
 	tool := contextSafe(p.ToolName)
 
@@ -279,6 +295,16 @@ func (h *Hook) post(ctx context.Context, p hookPayload) {
 		sess.Ledger = append(sess.Ledger[:0], sess.Ledger[len(sess.Ledger)-ledgerSize:]...)
 	}
 	sess.Seen = h.now()
+	if !h.SelfCheck {
+		agent := h.Agent
+		if agent == "" {
+			agent = AgentClaude
+		}
+		if st.Ran == nil {
+			st.Ran = map[string]time.Time{}
+		}
+		st.Ran[agent] = sess.Seen.UTC()
+	}
 	if locked {
 		h.saveState(st)
 	}
@@ -290,7 +316,7 @@ func (h *Hook) post(ctx context.Context, p hookPayload) {
 // send touches tok with the session context and the session's ledger, synchronously: the
 // hook process exits right after.
 func (h *Hook) send(ctx context.Context, tok, layer string, p hookPayload, action string, sess *hookSessionState) {
-	q := url.Values{"layer": {layer}, "session": {hookSession(p.SessionID)}, "tool": {contextSafe(p.ToolName)}}
+	q := url.Values{"layer": {layer}, "session": {h.session(p.SessionID)}, "tool": {contextSafe(p.ToolName)}}
 	if action != "" {
 		q.Set("contain", action)
 	}
@@ -343,13 +369,14 @@ func (h *Hook) now() time.Time {
 	return time.Now()
 }
 
-// hookSession maps an agent's session id onto the listener's charset, prefixed so hook
-// sessions never collide with gateway sessions.
-func hookSession(id string) string {
+// session maps an agent's session id onto the listener's charset, prefixed per agent so hook
+// sessions never collide with gateway sessions or with each other.
+func (h *Hook) session(id string) string {
+	pre := sessionPrefix(h.Agent)
 	if id == "" {
-		return "cc-unknown"
+		return pre + "unknown"
 	}
-	s := "cc-" + contextSafe(id)
+	s := pre + contextSafe(id)
 	if len(s) > 64 {
 		s = s[:64]
 	}
@@ -449,6 +476,8 @@ type hookState struct {
 	Sessions map[string]*hookSessionState `json:"sessions"`
 	// Reads waiting to be moved to the read log (docs/M21-trace.md §2.1).
 	Reads []ReadEntry `json:"reads,omitempty"`
+	// Ran is when each agent's hook last handled a tool result (docs/M30-agents.md §6).
+	Ran map[string]time.Time `json:"ran,omitempty"`
 }
 
 func (st *hookState) session(id string) *hookSessionState {

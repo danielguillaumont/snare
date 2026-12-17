@@ -25,6 +25,16 @@ func HookCommand(snare, cfg string) string {
 	return `"` + filepath.ToSlash(snare) + `" hook -config "` + filepath.ToSlash(cfg) + `"`
 }
 
+// AgentHookCommand is the hook command for an agent other than Claude Code
+// (docs/M30-agents.md §5): HookCommand plus -agent, last, so IsSnareHook still knows it. It
+// is the same string on every run, because Codex trusts a hook by its hash.
+func AgentHookCommand(snare, cfg, agent string) string {
+	if agent == "" || agent == "claude" {
+		return HookCommand(snare, cfg)
+	}
+	return HookCommand(snare, cfg) + " -agent " + agent
+}
+
 // IsSnareHook reports whether a settings command runs snare hook.
 func IsSnareHook(cmd string) bool {
 	cmd = strings.TrimSpace(cmd)

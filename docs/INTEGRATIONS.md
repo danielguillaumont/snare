@@ -24,7 +24,9 @@ snare status
 1. Starts Snare as a per-user background service, on `127.0.0.1` only.
 2. Plants a honey `.env` in the current git repository, kept out of commits through
    `.git/info/exclude`.
-3. Adds the Claude Code hook when `~/.claude` exists, and checks the alert path.
+3. Adds Snare's hook to each agent it finds: Claude Code (`~/.claude`), Cursor (`~/.cursor`)
+   and Codex (`$CODEX_HOME`, else `~/.codex`). Then it checks the alert path, and runs each
+   installed hook once on a harmless event ([M30](M30-agents.md)).
 
 Alerts are desktop notifications, and each is also logged to `~/.snare/solo/notifications.log`.
 After `up`, every admin command (`snare events`, `snare incidents`, `snare init`) talks to the
@@ -34,7 +36,8 @@ solo server with nothing to export.
 - `-no-service` starts a detached process instead of a service, for containers and CI. It
   doesn't survive a reboot.
 - `-public-url URL` mints tokens that call back through a URL you route to this machine.
-- `snare down` stops it and removes the hook. `snare down -purge` also deletes the state and
+- `-agents claude,codex` limits the hooks to the agents named; `-hooks=false` installs none.
+- `snare down` stops it and removes the hooks. `snare down -purge` also deletes the state and
   the honey files.
 
 ## The short way: `snare init`
@@ -96,6 +99,33 @@ snare hook install -undo                                  # removes Snare's entr
 
 The hook fails open: a broken config or an unreachable Snare never stops a tool call. The one
 exception is a call that carries a honey value, which is blocked either way.
+
+### Cursor and Codex
+
+The same hook runs in both, through an adapter per agent: the checks are the ones above,
+read from and answered in each agent's own format ([M30](M30-agents.md)). `snare up` installs
+it at user level; by hand, add `-agent`:
+
+```sh
+snare hook install -agent cursor -config ~/.snare/claude-code-hook.json  # ~/.cursor/hooks.json
+snare hook install -agent codex -config ~/.snare/claude-code-hook.json   # $CODEX_HOME/hooks.json
+snare hook install -agent codex -undo
+```
+
+| | Claude Code | Cursor | Codex |
+|---|---|---|---|
+| Hook file | `~/.claude/settings.json` | `~/.cursor/hooks.json` | `$CODEX_HOME/hooks.json` (default `~/.codex`) |
+| Checked before a call | every tool | shell, MCP and every other tool (`preToolUse`) | shell, `apply_patch`, MCP and other local tools |
+| **Not** checked | — | Cursor's cloud agents (they don't run user hooks) | hosted tools such as web search; direct calls from MCP Apps widgets |
+| Guard `ask` | asks | asks before shell and MCP calls; blocks other tools | blocks (Codex hooks can't ask); `-mode warn` lets calls run |
+| Before it runs | restart sessions | restart Cursor | open `/hooks` in Codex once and trust Snare's hook |
+
+- **Codex trusts a hook by its hash.** A changed entry is skipped until you trust it again, so
+  keep `snare` where it is: the entry names its path. `snare status` shows when each agent's
+  hook last ran, and says so when Codex's never has.
+- **A project can't switch it off.** In both agents, a repository's own hooks are added to
+  yours, and any deny wins. You can still disable or untrust Snare's hook yourself, as in
+  Claude Code.
 
 ## 1. Decoy tools in an MCP client
 

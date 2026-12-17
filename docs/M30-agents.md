@@ -1,7 +1,8 @@
 # M30: Snare in Cursor and Codex
 
-**Status: design registered 2026-12-17, before implementation. $0; no API spend, no account
-needed for the exit criteria.**
+**Status: built 2026-12-17. All six exit criteria met with the docs' payloads and scripted
+sessions; not yet run in a real Cursor or Codex session ([Results](#results)). $0; no API
+spend, no account.**
 
 ## 1. Why
 
@@ -210,8 +211,39 @@ real session".
 
 ## Results
 
-*To be written after the build.*
+All on branch `m30-agents`, 2026-12-17, on a Windows laptop (i7-11370H); CI runs the same
+tests on Linux, macOS and Windows. No agent was installed and no model was run.
+
+| Exit criterion | Evidence | Result |
+|---|---|---|
+| 1. Fixtures from the docs | 7 events in `internal/gateway/testdata/agents/`, sources in its README: Cursor's `preToolUse`, `beforeShellExecution`, `beforeMCPExecution`, `postToolUse`; Codex's `PreToolUse` (Bash and `apply_patch`), `PostToolUse`, with every field its generated schema requires. `TestAgentFixturesParse`. Answers are checked field by field: Cursor's against the three documented fields, Codex's against its schema's (`additionalProperties: false`) | Met |
+| 2. Same verdicts | `TestAgentsGiveTheSameVerdicts`, per agent: the s1ngularity shape (one exposure warning on the read; egress blocked in a shell command, a write and an MCP call, one callback each); guard in each mode on a shell command, a write and an MCP call, with §4's mapping; 0 callbacks for guard. `TestAgentsBenignSessions`: 14 benign calls and 8 shell results carrying the user's secret, guard in `deny`: **0 matches, 0 callbacks, in each of the three agents**. Agent shapes: `TestCursorDecodesStringEncodedInput`, `TestCursorShellCountedOnce`, Codex's `apply_patch` in the suite | Met. One documented difference: a honey value in a web fetch isn't checked in Codex, whose hosted web search runs no hook |
+| 3. Install round trip | `TestCursorInstallRoundTrip`, `TestCodexInstallRoundTrip`: the user's hooks kept, Snare's once, a second install byte-identical, undo returns the file byte for byte. `TestSoloAgentsEndToEnd`, with the real binary in a temporary home: `snare up` installs both and checks each installed command; a second `up` leaves both files byte-identical; `down` leaves the user's own Cursor hook file exactly as it was | Met |
+| 4. Never a malformed answer | `TestAgentAnswersAlwaysWellFormed`: **2,103 runs** of random, truncated and honey-carrying events plus a forced panic, through all three adapters; every answer well-formed, the panic recorded as a skipped check and the call allowed. `FuzzAgentAnswers` ran about 1,400 inputs without a failure; Go's fuzzing engine on Windows started few new runs after that, while each run took well under a second | Met |
+| 5. Speed | `BenchmarkAgentRead`, 3 runs each: Codex `PreToolUse` **1.2–1.9 µs**, Cursor shell **1.9 µs**, Cursor MCP (decoding the JSON string) **2.4–2.5 µs**, against a 1 ms budget. The whole no-match check (`BenchmarkHookNoMatch`): **4.9–5.6 µs**, against 4.7–5.3 µs on `main` on the same laptop | Met |
+| 6. Docs | INTEGRATIONS "Cursor and Codex" with the coverage table and the trust step; README; the threat model's hook row names the gaps | Met |
+
+**The suite can fail.** With the Codex fallback removed (Codex treated as able to ask), the
+end-to-end test and `TestGuardFallbackSaysWhy` both fail.
+
+**Not covered:**
+- A real Cursor or Codex session: the hand check in §7. Until then the docs say the hook is
+  tested with the docs' payloads.
+- Cursor's name for a web fetch tool isn't documented. The generic `preToolUse` event checks
+  any tool by its input, whatever its name, but that a web fetch goes through it is unconfirmed.
+- What Codex's `/hooks` trust screen shows for Snare's entry.
 
 ## Changelog
 
 - 2026-12-17: design registered.
+- 2026-12-17, during the build, before the results:
+  - **§6, the alert path check per agent.** The agents share one hook config and one callback
+    path, which `snare up` checks once, as before. What differs per agent is the command line
+    and the adapter. So instead of a callback per agent, `snare up` runs each agent's installed
+    command on a harmless event and checks the answer. The run is marked as a self-check and
+    doesn't count as the agent having run the hook.
+  - **§6, "last ran".** It is recorded when a hook handles a tool result, in the state file
+    that event already writes, not on every call. Touching a file on every call cost about
+    35 µs on Windows, 8 times the check itself.
+  - **Status.** The skipped-checks and guard lines are shared by the three agents. They are
+    printed once, under the agent lines.

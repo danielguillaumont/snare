@@ -24,18 +24,22 @@ Windows; [signed in CI](docs/OPERATING.md#verifying-a-release)) or `go install g
 in a repository:
 
 ```text
-$ snare up        # background service, honey .env (kept out of git), Claude Code hook, alert path verified
+$ snare up        # background service, honey .env (kept out of git), agent hooks, alert path verified
 $ snare status    # what is armed, when each path was last verified, recent touches
 $ snare down
 ```
 
 Since v0.14.0, `snare up` also runs [**guard**](docs/M28-guard.md): it reads this repo's `.env` files,
 `~/.aws/credentials`, `~/.npmrc`, gh, Docker and SSH keys, keeps only salted fingerprints, and
-from then on Claude Code asks you before running a tool call that carries one of them:
+from then on your agent asks you before running a tool call that carries one of them:
 
 ```text
 Snare: this Bash call contains your secret shop/.env: STRIPE_KEY. Allow it to run?
 ```
+
+The hook runs in Claude Code and, from the next release (on `main` now), in
+[Cursor and Codex](docs/M30-agents.md). Cursor can ask only before shell and MCP calls and
+Codex can't ask at all, so there guard blocks instead; Codex runs the hook once you trust it in `/hooks`.
 
 Alerts are desktop notifications. Everything listens on `127.0.0.1`; to also catch a honey key
 used on someone else's machine, deploy the optional [relay](docs/M25-relay.md) in your own
@@ -82,7 +86,7 @@ what didn't work: [docs/FINDINGS.md](docs/FINDINGS.md).
 
 - [How it works](docs/ARCHITECTURE.md) and [what it defends against](docs/THREAT-MODEL.md)
 - [Running the server yourself](docs/OPERATING.md): teams, tenants, SIEM sinks, the dashboard
-- [Integrations](docs/INTEGRATIONS.md): Claude Desktop, Claude Code, MCP clients, Splunk, Sentinel, Elastic
+- [Integrations](docs/INTEGRATIONS.md): Claude Desktop, Claude Code, Cursor, Codex, MCP clients, Splunk, Sentinel, Elastic
 - [Roadmap and status of every milestone](docs/ROADMAP.md) · [all docs](docs/README.md) · [site](https://danielguillaumont.github.io/snare/)
 - Try it with nothing installed but Go: `go run ./cmd/snare demo -attack`
 
