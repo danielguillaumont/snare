@@ -203,6 +203,7 @@ func TestOldEncodingsMigrate(t *testing.T) {
 		{`UPDATE api_keys SET hash = lower(hex(hash))`, nil},
 		{`UPDATE audit_log SET prev_hash = lower(hex(prev_hash)), hash = lower(hex(hash))`, nil},
 		{`UPDATE tokens SET label = ?, memo = ? WHERE id = 'tok_old'`, []any{v1(label), v1(memo)}},
+		{`PRAGMA user_version = 0`, nil}, // 0.13 recorded no version
 	} {
 		if _, err := s.db.Exec(q.sql, q.args...); err != nil {
 			t.Fatal(err)

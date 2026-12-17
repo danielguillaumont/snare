@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -251,75 +252,126 @@ func Open(path string) (*Store, error) {
 	// SQLite allows one writer; one connection also keeps ":memory:" a single database.
 	db.SetMaxOpenConns(1)
 	s := &Store{db: db}
-	if err := s.migrate(); err != nil {
+	if err := s.migrate(path); err != nil {
 		db.Close()
 		return nil, err
 	}
 	return s, nil
 }
 
-func (s *Store) migrate() error {
-	if _, err := s.db.Exec(schema); err != nil {
+// SchemaVersion is the database layout this binary writes, kept in PRAGMA user_version
+// (docs/M27-hardening.md §5). 0: 0.13 and earlier, which recorded none. 1: 0.14, with key
+// hashes and the audit chain stored as bytes (M26).
+const SchemaVersion = 1
+
+// migrate brings the database to SchemaVersion in one transaction, after copying it to
+// path.bak-v<N> when it holds data in an older layout. It refuses a database written by a
+// newer release: reading it would fail in ways that name nothing (keys that never match).
+func (s *Store) migrate(path string) error {
+	var v int
+	if err := s.db.QueryRow(`PRAGMA user_version`).Scan(&v); err != nil {
+		return fmt.Errorf("store: schema version: %w", err)
+	}
+	if v > SchemaVersion {
+		return fmt.Errorf("store: %s has schema version %d, written by a newer Snare; this one reads up to %d. "+
+			"Upgrade Snare, or restore %s.bak-v%d if the upgrade made one", path, v, SchemaVersion, path, SchemaVersion)
+	}
+	if v < SchemaVersion && path != ":memory:" {
+		var tables int
+		if err := s.db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'tokens'`).Scan(&tables); err != nil {
+			return err
+		}
+		bak := fmt.Sprintf("%s.bak-v%d", path, v)
+		if _, err := os.Stat(bak); tables > 0 && os.IsNotExist(err) {
+			if _, err := s.db.Exec(`VACUUM INTO ?`, bak); err != nil {
+				return fmt.Errorf("store: backup before upgrade: %w", err)
+			}
+			_ = os.Chmod(bak, 0o600)
+		}
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := migrateTx(tx, v); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, SchemaVersion)); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func migrateTx(tx *sql.Tx, from int) error {
+	if _, err := tx.Exec(schema); err != nil {
 		return fmt.Errorf("store: schema: %w", err)
 	}
 	for _, m := range migrations {
-		ok, err := s.hasColumn(m.table, m.column)
+		ok, err := hasColumn(tx, m.table, m.column)
 		if err != nil {
 			return err
 		}
 		if !ok {
-			if _, err := s.db.Exec(m.ddl); err != nil {
+			if _, err := tx.Exec(m.ddl); err != nil {
 				return fmt.Errorf("store: migrate %s.%s: %w", m.table, m.column, err)
 			}
 		}
 	}
 	// Events recorded before M4 belong to their token's tenant (default, for old installs).
-	if _, err := s.db.Exec(`UPDATE events SET tenant_id = COALESCE((SELECT tenant_id FROM tokens WHERE tokens.id = events.token_id), '') WHERE tenant_id = ''`); err != nil {
+	if _, err := tx.Exec(`UPDATE events SET tenant_id = COALESCE((SELECT tenant_id FROM tokens WHERE tokens.id = events.token_id), '') WHERE tenant_id = ''`); err != nil {
 		return fmt.Errorf("store: backfill events: %w", err)
 	}
-	if _, err := s.db.Exec(auditSchema); err != nil {
-		return fmt.Errorf("store: audit schema: %w", err)
-	}
-	if _, err := s.db.Exec(outboxSchema); err != nil {
-		return fmt.Errorf("store: outbox schema: %w", err)
-	}
-	if _, err := s.db.Exec(heartbeatSchema); err != nil {
-		return fmt.Errorf("store: heartbeat schema: %w", err)
-	}
-	if _, err := s.db.Exec(relaySchema); err != nil {
-		return fmt.Errorf("store: relay schema: %w", err)
+	for _, q := range []struct{ what, sql string }{
+		{"audit", auditSchema}, {"outbox", outboxSchema}, {"heartbeat", heartbeatSchema}, {"relay", relaySchema},
+	} {
+		if _, err := tx.Exec(q.sql); err != nil {
+			return fmt.Errorf("store: %s schema: %w", q.what, err)
+		}
 	}
 	for _, m := range relayColumns {
-		ok, err := s.hasColumn("relay_state", m.column)
+		ok, err := hasColumn(tx, "relay_state", m.column)
 		if err != nil {
 			return err
 		}
 		if !ok {
-			if _, err := s.db.Exec(m.ddl); err != nil {
+			if _, err := tx.Exec(m.ddl); err != nil {
 				return fmt.Errorf("store: migrate relay_state.%s: %w", m.column, err)
 			}
 		}
 	}
-	if _, err := s.db.Exec(indexes); err != nil {
+	if _, err := tx.Exec(indexes); err != nil {
 		return fmt.Errorf("store: indexes: %w", err)
 	}
-	// Hashes written before 0.14 are hex text; they are stored as BLOBs now, so a hunt for
-	// long hex finds nothing in the database (docs/M26-own-state.md §3).
-	for _, q := range []string{
-		`UPDATE api_keys SET hash = unhex(hash) WHERE typeof(hash) = 'text'`,
-		`UPDATE audit_log SET prev_hash = unhex(prev_hash), hash = unhex(hash) WHERE typeof(hash) = 'text'`,
-	} {
-		if _, err := s.db.Exec(q); err != nil {
-			return fmt.Errorf("store: hashes to blobs: %w", err)
+	if from < 1 {
+		// 0 -> 1 (M26): hashes written before 0.14 are hex text; they are stored as bytes now, so
+		// a hunt for long hex finds nothing in the database (docs/M26-own-state.md §3). unhex()
+		// turns malformed text into NULL, so malformed rows stop the migration instead.
+		var bad int
+		if err := tx.QueryRow(`SELECT
+			(SELECT COUNT(*) FROM api_keys WHERE typeof(hash) = 'text' AND unhex(hash) IS NULL) +
+			(SELECT COUNT(*) FROM audit_log WHERE typeof(hash) = 'text' AND (unhex(hash) IS NULL OR unhex(prev_hash) IS NULL))`).Scan(&bad); err != nil {
+			return err
+		}
+		if bad > 0 {
+			return fmt.Errorf("store: %d malformed key or audit hash(es); not migrating. The database is unchanged", bad)
+		}
+		for _, q := range []string{
+			`UPDATE api_keys SET hash = unhex(hash) WHERE typeof(hash) = 'text'`,
+			`UPDATE audit_log SET prev_hash = unhex(prev_hash), hash = unhex(hash) WHERE typeof(hash) = 'text'`,
+		} {
+			if _, err := tx.Exec(q); err != nil {
+				return fmt.Errorf("store: hashes to bytes: %w", err)
+			}
 		}
 	}
-	_, err := s.db.Exec(`INSERT OR IGNORE INTO tenants (id, name, created_at) VALUES (?, 'Default', ?)`,
+	_, err := tx.Exec(`INSERT OR IGNORE INTO tenants (id, name, created_at) VALUES (?, 'Default', ?)`,
 		DefaultTenant, time.Now().UnixMilli())
 	return err
 }
 
-func (s *Store) hasColumn(table, column string) (bool, error) {
-	rows, err := s.db.Query(`SELECT name FROM pragma_table_info(?)`, table)
+func hasColumn(tx *sql.Tx, table, column string) (bool, error) {
+	rows, err := tx.Query(`SELECT name FROM pragma_table_info(?)`, table)
 	if err != nil {
 		return false, err
 	}
