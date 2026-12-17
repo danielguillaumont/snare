@@ -29,7 +29,7 @@ $ snare status    # what is armed, when each path was last verified, recent touc
 $ snare down
 ```
 
-From the next release (on `main` now), `snare up` also runs [**guard**](docs/M28-guard.md): it reads this repo's `.env` files,
+Since v0.14.0, `snare up` also runs [**guard**](docs/M28-guard.md): it reads this repo's `.env` files,
 `~/.aws/credentials`, `~/.npmrc`, gh, Docker and SSH keys, keeps only salted fingerprints, and
 from then on Claude Code asks you before running a tool call that carries one of them:
 
@@ -44,7 +44,7 @@ Cloudflare account. Details: [solo mode](docs/M19-solo-mode.md).
 ## In CI
 
 ```yaml
-      - uses: danielguillaumont/snare/action@v0.13.0
+      - uses: danielguillaumont/snare/action@v0.14.0
         with:
           honey-env: DEPLOY_API_KEY,RELEASE_SIGNING_TOKEN   # named like your real secrets
       - uses: anthropics/claude-code-action@v1              # your agent step, unchanged
