@@ -1,6 +1,6 @@
 # M28: Guard the user's real secrets
 
-**Status: built 2026-12-17. All five exit criteria met with scripted sessions; not yet run in
+**Status: built 2026-12-16. All five exit criteria met with scripted sessions; not yet run in
 a real Claude Code session ([Results](#results)). $0; no API spend, no account.**
 
 ## 1. Why
@@ -182,7 +182,7 @@ evidence of an attack.
 
 ## Results
 
-All on branch `m28-guard`, 2026-12-17, scripted hook payloads in Go tests. No model was run.
+All on branch `m28-guard`, 2026-12-16, scripted hook payloads in Go tests. No model was run.
 
 | Exit criterion | Evidence | Result |
 |---|---|---|
@@ -202,7 +202,7 @@ All on branch `m28-guard`, 2026-12-17, scripted hook payloads in Go tests. No mo
 ## 9. Changelog
 
 - 2026-12-16: design.
-- 2026-12-17, during the build:
+- 2026-12-16, during the build:
   - candidates also take the part after a `:`, and a URL's password
     (`scheme://user:pass@host`, with `@` allowed inside the password). The first test showed a
     password in a connection string was missed.
