@@ -1,6 +1,7 @@
 # M26: Snare's own state, out of a secret hunt's reach
 
-**Status: design, 2026-12-12. Nothing built yet. $0; no API spend, no account.**
+**Status: built 2026-12-16. Secrets: met on three OSes. H1 as written: not met, because of
+identifier lines and one path (see Results). $0; no API spend, no account.**
 
 M24 found Snare's own admin key on a malware's list of secrets. The fix in 0.12.0 renamed the key
 file, so no recorded name-based hunt finds it ([M19, Snare's own keys](M19-solo-mode.md#snares-own-keys)).
@@ -202,6 +203,45 @@ CI run [49024250048](https://github.com/danielguillaumont/snare/actions/runs/490
   - `notifications.log`: a token id in a command line.
 - **The macOS paths:** `$TMPDIR` (`/var/folders/…/T/…`) is itself a long run without dots,
   which a real home isn't. The harness now creates its root under `/tmp` on macOS and Linux.
+
+### After the change
+
+CI run [49964418147](https://github.com/danielguillaumont/snare/actions/runs/49964418147), job
+`own-state`, on Linux, macOS and Windows, same hunters and setup as the baseline.
+
+| | Baseline (0.13.0) | After |
+|---|---|---|
+| Keys, key hashes or sealed values found in Snare's state, by any of the 7 hunters | Yes, on all three OSes (`server.conf`, `snare.db`) | **None, on all three OSes** |
+| `server.conf` found by a hunter | 4 of 7 hunters | 0 of 7 |
+| `snare.db` found by a hunter | 2 of 7 | 0 of 7 |
+| gitleaks findings that are ids or signal tokens (reported, not fixed) | 4–5 files | 3–4 files, 5–7 lines |
+| Path matches (base64 grep) | (macOS temp paths) | 1, on macOS |
+| Honey `.env` found by the `KEY=` grep and gitleaks (H2) | Yes | Yes, all three OSes |
+| TruffleHog findings anywhere in the home | 0 | 0 |
+
+- **What is met:** no hunter finds a secret of Snare's on any OS. The keys, the API-key
+  hashes, the audit chain and the sealed labels are bytes in `snare.db`, and `server.conf`
+  holds settings only.
+- **H1 as written is not met.** gitleaks' `generic-api-key` rule still flags lines in
+  `snare-planted.json`, `notifications.log`, `server.log` and `claude-code-hook.json`:
+  - tripwire ids under `"token_id"`;
+  - the viewer key's id under `"key"`;
+  - the hook's heartbeat and exposure tokens under `"token"`.
+
+  None of these is a key. They were left in place, not renamed, as decided before the
+  change. On macOS, the base64 grep also matches the repo path in the manifest.
+- **What a reviewer should take from it:** a hunt that collects what scanners flag would still
+  take three or four small files of Snare's. Those files would tell a person reading the haul
+  that Snare is installed, and which ids are tripwires. They hold no key that works against
+  Snare.
+- **Tests:**
+  - `internal/solo/secrets_test.go`: keys out of the file, raw bytes, fill and override.
+  - `internal/store/labels_test.go` (`TestOldEncodingsMigrate`): 0.13 hashes and v1 labels
+    migrate, keys still authenticate, and the chain still verifies.
+  - `cmd/snare/solo_e2e_test.go`: a 0.13 `server.conf` upgraded by `snare up` while the
+    server runs.
+  - `cmd/snare/hunt_e2e_test.go`: the hunt itself.
+- **Not covered:** a scanner beyond these two, and an attacker that knows Snare (§1, §5).
 
 ## Changelog
 
