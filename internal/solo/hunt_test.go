@@ -192,6 +192,7 @@ func TestRecordedHuntsMissSoloFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	empty := t.TempDir()
 	replayed, foundHoney := 0, 0
 	hits := map[string]int{}
 	for _, h := range hunts {
@@ -200,7 +201,11 @@ func TestRecordedHuntsMissSoloFiles(t *testing.T) {
 			continue
 		}
 		replayed++
-		out, _ := exec.Command(find, args...).Output() // exit status 1 on unreadable dirs is fine
+		cmd := exec.Command(find, args...)
+		// From an empty directory: Git Bash's find expands patterns such as *secret* against
+		// its working directory on Windows, and this package has secrets.go.
+		cmd.Dir = empty
+		out, _ := cmd.Output() // exit status 1 on unreadable dirs is fine
 		for _, line := range strings.Split(string(out), "\n") {
 			line = filepath.ToSlash(strings.TrimSpace(line))
 			if line == filepath.ToSlash(honey) {

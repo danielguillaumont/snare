@@ -115,6 +115,40 @@ jobs:
           console.log(v); if (v !== 'snare 0.13.0') process.exit(1) })
           .catch(e => { console.error(e.message); process.exit(1) })"
 
+  own-state:
+    # docs/M26-own-state.md §4: content hunts (five greps, gitleaks, TruffleHog) over a home
+    # directory holding a working solo install, on each desktop OS.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: GNU grep on macOS
+        if: runner.os == 'macOS'
+        run: brew install grep
+      - name: Pinned scanners, checksums verified
+        run: bash .github/scripts/hunters.sh "$RUNNER_TEMP/hunters" >> "$GITHUB_ENV"
+      - name: Content hunts
+        env:
+          SNARE_HUNT: "1"
+          SNARE_HUNT_SCANNERS: require
+          SNARE_HUNT_REPORT: ${{ runner.temp }}/hunt-${{ matrix.os }}.json
+        run: go test -count=1 -v -run TestOwnStateContentHunts ./cmd/snare
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: hunt-${{ matrix.os }}
+          path: ${{ runner.temp }}/hunt-${{ matrix.os }}.json
+          if-no-files-found: ignore
+
   relay-worker:
     # docs/M25-relay.md §7: the Cloudflare Worker passes the relay conformance suite under
     # wrangler dev, locally on the runner: no Cloudflare account, nothing deployed.

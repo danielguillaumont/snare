@@ -379,10 +379,13 @@ func TestAPIKeys(t *testing.T) {
 		t.Fatal("unknown role accepted")
 	}
 	// Only the hash is stored.
-	var stored string
-	_ = s.db.QueryRow(`SELECT hash FROM api_keys WHERE id = ?`, k.ID).Scan(&stored)
+	var stored, typ string
+	_ = s.db.QueryRow(`SELECT lower(hex(hash)), typeof(hash) FROM api_keys WHERE id = ?`, k.ID).Scan(&stored, &typ)
 	if stored == plain || stored != HashKey(plain) {
 		t.Fatal("plaintext key stored")
+	}
+	if typ != "blob" { // docs/M26-own-state.md §3: no hex for a hunt to find
+		t.Fatalf("key hash stored as %s", typ)
 	}
 	got, err := s.Authenticate(ctx, plain)
 	if err != nil || got.TenantID != tn.ID || got.Role != RoleViewer {

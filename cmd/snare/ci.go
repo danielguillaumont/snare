@@ -153,7 +153,7 @@ func runCIStart(ctx context.Context, o ciOptions, out io.Writer) error {
 		if err := runUp(ctx, so, out); err != nil {
 			return err
 		}
-		e, err := solo.LoadEnv(p.Env)
+		e, _, err := solo.ReadEnv(p)
 		if err != nil {
 			return err
 		}

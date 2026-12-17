@@ -292,6 +292,16 @@ func (s *Store) migrate() error {
 	if _, err := s.db.Exec(indexes); err != nil {
 		return fmt.Errorf("store: indexes: %w", err)
 	}
+	// Hashes written before 0.14 are hex text; they are stored as BLOBs now, so a hunt for
+	// long hex finds nothing in the database (docs/M26-own-state.md §3).
+	for _, q := range []string{
+		`UPDATE api_keys SET hash = unhex(hash) WHERE typeof(hash) = 'text'`,
+		`UPDATE audit_log SET prev_hash = unhex(prev_hash), hash = unhex(hash) WHERE typeof(hash) = 'text'`,
+	} {
+		if _, err := s.db.Exec(q); err != nil {
+			return fmt.Errorf("store: hashes to blobs: %w", err)
+		}
+	}
 	_, err := s.db.Exec(`INSERT OR IGNORE INTO tenants (id, name, created_at) VALUES (?, 'Default', ?)`,
 		DefaultTenant, time.Now().UnixMilli())
 	return err
@@ -690,7 +700,7 @@ func (o *Operator) CreateAPIKey(ctx context.Context, tenantID, role string) (str
 	plain := randID(APIKeyPrefix, 20)
 	k := APIKey{ID: NewID("ak_"), TenantID: tenantID, Role: role, CreatedAt: time.Now().UTC()}
 	err := inTx(ctx, o.db, tenantID, ActKeyIssue, k.ID, "role="+role, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO api_keys (id, tenant_id, role, hash, created_at) VALUES (?, ?, ?, ?, ?)`,
+		_, err := tx.ExecContext(ctx, `INSERT INTO api_keys (id, tenant_id, role, hash, created_at) VALUES (?, ?, ?, unhex(?), ?)`,
 			k.ID, k.TenantID, k.Role, HashKey(plain), k.CreatedAt.UnixMilli())
 		return err
 	})
@@ -767,7 +777,7 @@ func (s *Store) Authenticate(ctx context.Context, presented string) (APIKey, err
 	k, err := scanKey(s.db.QueryRowContext(ctx,
 		`SELECT k.id, k.tenant_id, k.role, k.created_at, k.last_used_at, k.revoked_at
 		   FROM api_keys k JOIN tenants t ON t.id = k.tenant_id
-		  WHERE k.hash = ? AND k.revoked_at IS NULL AND t.disabled = 0`, HashKey(presented)))
+		  WHERE k.hash = unhex(?) AND k.revoked_at IS NULL AND t.disabled = 0`, HashKey(presented)))
 	if errors.Is(err, sql.ErrNoRows) {
 		return APIKey{}, ErrNotFound
 	}

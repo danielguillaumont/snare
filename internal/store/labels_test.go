@@ -3,6 +3,7 @@ package store
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -163,5 +164,80 @@ func TestWrongSealKeyStillRecordsAndAlerts(t *testing.T) {
 			t.Fatalf("%s: AlertData %+v %v", name, tok2, err)
 		}
 		s.Close()
+	}
+}
+
+// docs/M26-own-state.md §3: a database from before 0.14 holds hex hashes and v1 (base64)
+// sealed labels. Opening it converts both to BLOBs; keys still authenticate, the audit chain
+// still verifies, and labels still open.
+func TestOldEncodingsMigrate(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "old.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sl := sealer(t, 7)
+	if _, err := s.SealLabels(ctx, sl); err != nil {
+		t.Fatal(err)
+	}
+	op := s.Operator()
+	tn, _ := op.CreateTenant(WithActor(ctx, "operator"), "Old")
+	plain, _, err := op.CreateAPIKey(ctx, tn.ID, RoleViewer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Tenant(DefaultTenant).CreateToken(ctx, Token{ID: "tok_old", Kind: "api_key", Label: "repo app: .env", Memo: "m"}); err != nil {
+		t.Fatal(err)
+	}
+	// Rewrite everything in the 0.13 encodings.
+	var label, memo []byte
+	_ = s.db.QueryRow(`SELECT label, memo FROM tokens WHERE id = 'tok_old'`).Scan(&label, &memo)
+	v1 := func(b []byte) string {
+		return sealedPrefixV1 + base64.RawStdEncoding.EncodeToString(b[len(sealedPrefix):])
+	}
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`UPDATE api_keys SET hash = lower(hex(hash))`, nil},
+		{`UPDATE audit_log SET prev_hash = lower(hex(prev_hash)), hash = lower(hex(hash))`, nil},
+		{`UPDATE tokens SET label = ?, memo = ? WHERE id = 'tok_old'`, []any{v1(label), v1(memo)}},
+	} {
+		if _, err := s.db.Exec(q.sql, q.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.Close()
+
+	s, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	for _, q := range []string{`SELECT typeof(hash) FROM api_keys LIMIT 1`, `SELECT typeof(hash) FROM audit_log LIMIT 1`} {
+		var typ string
+		if err := s.db.QueryRow(q).Scan(&typ); err != nil || typ != "blob" {
+			t.Fatalf("%s: %s %v", q, typ, err)
+		}
+	}
+	if _, err := s.Authenticate(ctx, plain); err != nil {
+		t.Fatalf("old key after migration: %v", err)
+	}
+	if _, _, err := s.Operator().VerifyAudit(ctx); err != nil {
+		t.Fatalf("audit chain after migration: %v", err)
+	}
+	// v1 labels open before SealLabels runs, and become v2 BLOBs when it does.
+	if _, err := s.SealLabels(ctx, sl); err != nil {
+		t.Fatal(err)
+	}
+	tk, err := s.Tenant(DefaultTenant).GetToken(ctx, "tok_old")
+	if err != nil || tk.Label != "repo app: .env" || tk.Memo != "m" {
+		t.Fatalf("label after migration: %+v %v", tk, err)
+	}
+	var typ string
+	_ = s.db.QueryRow(`SELECT typeof(label) FROM tokens WHERE id = 'tok_old'`).Scan(&typ)
+	if typ != "blob" {
+		t.Fatalf("label stored as %s", typ)
 	}
 }

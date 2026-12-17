@@ -207,6 +207,9 @@ func serve(args []string) error {
 		if err != nil {
 			return err
 		}
+		if err := solo.FillSecrets(e); err != nil { // keys live in the database (M26)
+			return err
+		}
 		if err := e.Apply(); err != nil {
 			return err
 		}

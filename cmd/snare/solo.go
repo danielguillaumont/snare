@@ -159,6 +159,12 @@ func runUp(ctx context.Context, o soloOptions, out io.Writer) error {
 	if err := moveLegacyEnv(ctx, o, e, out); err != nil {
 		return err
 	}
+	if solo.HasSecretsInFile(p) { // written before 0.14: keys move into snare.db (M26)
+		if err := solo.Save(p, e); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "moved Snare's keys from %s into %s\n", filepath.Base(p.Env), filepath.Base(p.DB))
+	}
 	relayChanged, err := configureRelay(ctx, o, e, out)
 	if err != nil {
 		return err
@@ -177,7 +183,7 @@ func runUp(ctx context.Context, o soloOptions, out io.Writer) error {
 		if o.NoService {
 			mode = "detached"
 		}
-		if err := e.Write(p.Env); err != nil { // the service reads it
+		if err := solo.Save(p, e); err != nil { // the service reads it
 			return err
 		}
 		if mode == "service" {
@@ -211,7 +217,7 @@ func runUp(ctx context.Context, o soloOptions, out io.Writer) error {
 		}
 		e[solo.KeyViewerKey] = k.Key
 	}
-	if err := e.Write(p.Env); err != nil {
+	if err := solo.Save(p, e); err != nil {
 		return err
 	}
 
@@ -251,7 +257,7 @@ func runUp(ctx context.Context, o soloOptions, out io.Writer) error {
 	if o.NoHooks {
 		e[solo.KeyHooks] = "off"
 	}
-	if err := e.Write(p.Env); err != nil {
+	if err := solo.Save(p, e); err != nil {
 		return err
 	}
 	if o.ClaudeSettings != "" {
