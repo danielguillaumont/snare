@@ -37,9 +37,9 @@ from then on your agent asks you before running a tool call that carries one of 
 Snare: this Bash call contains your secret shop/.env: STRIPE_KEY. Allow it to run?
 ```
 
-The hook runs in Claude Code and, from the next release (on `main` now), in
-[Cursor and Codex](docs/M30-agents.md). Cursor can ask only before shell and MCP calls and
-Codex can't ask at all, so there guard blocks instead; Codex runs the hook once you trust it in `/hooks`.
+The hook runs in Claude Code and, since v0.15.0, in [Cursor and Codex](docs/M30-agents.md).
+Cursor can ask only before shell and MCP calls and Codex can't ask at all, so there guard
+blocks instead. Codex runs the hook once you trust it in `/hooks`.
 
 Alerts are desktop notifications. Everything listens on `127.0.0.1`; to also catch a honey key
 used on someone else's machine, deploy the optional [relay](docs/M25-relay.md) in your own
@@ -48,7 +48,7 @@ Cloudflare account. Details: [solo mode](docs/M19-solo-mode.md).
 ## In CI
 
 ```yaml
-      - uses: danielguillaumont/snare/action@v0.14.0
+      - uses: danielguillaumont/snare/action@v0.15.0
         with:
           honey-env: DEPLOY_API_KEY,RELEASE_SIGNING_TOKEN   # named like your real secrets
       - uses: anthropics/claude-code-action@v1              # your agent step, unchanged
