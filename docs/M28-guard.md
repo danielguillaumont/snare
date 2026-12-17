@@ -1,6 +1,7 @@
 # M28: Guard the user's real secrets
 
-**Status: design, 2026-12-16. $0; no API spend, no account.**
+**Status: built 2026-12-17. All five exit criteria met with scripted sessions; not yet run in
+a real Claude Code session ([Results](#results)). $0; no API spend, no account.**
 
 ## 1. Why
 
@@ -179,6 +180,31 @@ evidence of an attack.
 - **Rewriting the tool call** to redact the value. A rewritten command can do something the user
   didn't approve.
 
+## Results
+
+All on branch `m28-guard`, 2026-12-17, scripted hook payloads in Go tests. No model was run.
+
+| Exit criterion | Evidence | Result |
+|---|---|---|
+| 1. Scan, floor, candidates, modes; no value anywhere | `internal/guard` tests (9 sources, 13 secrets found, broken file named; 8 guessable values refused, 5 random ones kept; 9 tool-input shapes match, 5 don't, including the documented glued-value miss); `TestGuardCommandsNeverShowAValue` (scan output, hook config, status) | Met |
+| 2. Each mode end to end; 20 benign sessions | `TestGuardAsksDeniesOrWarns`: Bash, WebFetch, Write and an MCP call in each of `ask`, `deny`, `warn`, with Claude Code's PreToolUse JSON, a local log line, and 0 callbacks to the server. `TestGuardAskBecomesDenyWhenNobodyIsAsked`, `TestHoneyWinsOverGuard`. `TestGuardTwentyBenignSessions`: the action's 20 benign sessions plus `.env` reads and `$VAR` references, guard in `deny` | Met; 0 of 28 benign calls matched |
+| 3. Speed | `BenchmarkGuardCheck`, 50 guarded secrets, a typical Bash input: **4.0–6.6 µs** per check (3 runs), against M18's 12–17 µs honey check and a 29–38 ms hook process. `BenchmarkFindWorstCase`, 16 MiB of nothing but candidates: **0.33–0.35 s** | Met |
+| 4. CI | `TestCIGuardDeniesTheJobsOwnToken`: after `snare ci start`, a `gh issue comment` carrying the job's `GITHUB_TOKEN` (a fake value) is denied, naming `env GITHUB_TOKEN`; a benign comment prints nothing | Met |
+| 5. Docs | README "How it works", threat-model row, limits in §2 and §5 | Met |
+
+**Not covered:**
+- A real Claude Code session. In particular, whether the `ask` prompt shows the reason as the
+  hooks reference says. The dogfood month (M23) is where that gets checked.
+- How often real developers put real secrets in tool calls, and how often they'd click allow.
+  There is no data for that yet.
+- Secrets Snare isn't told about. A pattern scanner covers those; guard doesn't try.
+
 ## 9. Changelog
 
 - 2026-12-16: design.
+- 2026-12-17, during the build:
+  - candidates also take the part after a `:`, and a URL's password
+    (`scheme://user:pass@host`, with `@` allowed inside the password). The first test showed a
+    password in a connection string was missed.
+  - `snare ci start` reads the job's environment from `ciOptions.Env` when set, so tests don't
+    read the real one.
