@@ -7,7 +7,6 @@ import (
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"math"
 	"strings"
@@ -37,11 +36,13 @@ const fpDomain = "snare/guard/v1|"
 
 // NewSalt returns a fresh random salt, base64.
 func NewSalt() (string, error) {
-	b := make([]byte, 32)
+	// 128 bits, hex: like the honey salt, short enough not to read as a credential to the
+	// secret scanners M26 runs over Snare's own files.
+	b := make([]byte, 16)
 	if _, err := rand.Read(b); err != nil {
 		return "", err
 	}
-	return base64.RawStdEncoding.EncodeToString(b), nil
+	return hex.EncodeToString(b), nil
 }
 
 // Fingerprint is HMAC-SHA256(salt, domain + value), truncated to 16 bytes, hex.

@@ -151,7 +151,8 @@ func runCIStart(ctx context.Context, o ciOptions, out io.Writer) error {
 		if os.Getenv("SNARE_NOTIFY") == "" {
 			os.Setenv("SNARE_NOTIFY", "log")
 		}
-		so := soloOptions{Paths: p, ClaudeSettings: o.Settings, NoHooks: o.Settings == "", Exe: o.Exe, Repos: repos,
+		// Guard is armed below in deny mode, with the job's environment.
+		so := soloOptions{Paths: p, ClaudeSettings: o.Settings, NoHooks: o.Settings == "", Exe: o.Exe, Repos: repos, Guard: "off",
 			BasePort: solo.DefaultBasePort, NoService: true, run: o.run}
 		if err := runUp(ctx, so, out); err != nil {
 			return err

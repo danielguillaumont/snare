@@ -208,3 +208,7 @@ All on branch `m28-guard`, 2026-12-16, scripted hook payloads in Go tests. No mo
     password in a connection string was missed.
   - `snare ci start` reads the job's environment from `ciOptions.Env` when set, so tests don't
     read the real one.
+  - the salt is 128 bits in hex, not 256 in base64: M26's own-state hunt flagged the 43-character
+    base64 salt in the hook config as a credential (first CI run on PR 83).
+  - `snare ci start` in local mode no longer arms guard through `snare up`; it arms it once, in
+    `deny` mode with the job's environment.
