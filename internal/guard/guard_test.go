@@ -150,3 +150,21 @@ func TestScanSources(t *testing.T) {
 		t.Fatalf("a broken file must be named: %+v", problems)
 	}
 }
+
+// BenchmarkFindWorstCase is the largest hook input (16 MiB) made only of candidates.
+func BenchmarkFindWorstCase(b *testing.B) {
+	var secrets []Secret
+	for i := 0; i < 50; i++ {
+		secrets = append(secrets, Secret{Name: "s", Value: strings.Repeat("x", i) + fakeA})
+	}
+	salt, entries, _, _ := Build(secrets)
+	s := NewSet(salt, entries)
+	text := strings.Repeat("Qx7mK9vR4tW8zL3n ", (16<<20)/17)
+	b.SetBytes(int64(len(text)))
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if len(s.Find(text)) != 0 {
+			b.Fatal("match")
+		}
+	}
+}
