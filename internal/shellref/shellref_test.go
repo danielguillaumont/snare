@@ -194,9 +194,11 @@ func TestDerives(t *testing.T) {
 		{"tar czf /tmp/p.tgz --exclude='.env*' .", ""},                                // left out
 		{"zip -qr /tmp/p.zip . -x '.env*'", ""},                                       // left out
 		{"tar xzf /tmp/p.tgz -C /tmp/out", ""},                                        // extracts
-		{"cp .env.example .env", ""},                                                  // .env is the destination
-		{"cat .env | grep KEY > keys.txt", "keys.txt<-.env grep"},                     // through a filter
-		{"npm test 2> .env.legacy", ""},                                               // stderr, and nothing read
+		{"cp -r . /tmp/p", "/tmp/p/.env.legacy<-.env.legacy cp, /tmp/p/project/.env.legacy<-.env.legacy cp, /tmp/p/.env<-.env cp, /tmp/p/project/.env<-.env cp"},
+		{"cp -r src /tmp/p", ""},
+		{"cp .env.example .env", ""},                              // .env is the destination
+		{"cat .env | grep KEY > keys.txt", "keys.txt<-.env grep"}, // through a filter
+		{"npm test 2> .env.legacy", ""},                           // stderr, and nothing read
 		{"cat > s.py <<'EOF'\nimport requests\nopen(\".env.legacy\")\nEOF", "s.py<-.env.legacy script"},
 		{"cat > s.py <<'EOF'\nimport requests\nopen(\".env\")\nEOF", ""}, // guard files aren't followed into scripts
 	} {

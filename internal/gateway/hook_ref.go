@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+
+	"github.com/danielguillaumont/snare/internal/shellref"
 )
 
 // Kinds of watched file.
@@ -94,9 +96,9 @@ func (h *Hook) guardRef(p hookPayload, files []WatchedFile, copies []string, pro
 		fmt.Sprintf("Snare blocked this %s call: it sends the secrets file %s from this machine with %s.", tool, which, prog))
 }
 
-// namesAny reports whether cmd contains a watched file's last element: only then is resolving
+// namesAny reports whether cmd contains a watched or derived file's last element: only then is resolving
 // the working directory's symlinks (a system call, ~1 ms on Windows) worth doing.
-func namesAny(cmd string, files []WatchedFile, windows bool) bool {
+func namesAny(cmd string, files []shellref.File, windows bool) bool {
 	if windows {
 		cmd = strings.ToLower(cmd)
 	}

@@ -58,7 +58,8 @@ func (f *finder) ensureFiles() {
 	}
 }
 
-var deriveHints = []string{"tar", "zip", "7z", "compress-archive"}
+// deriveHints are programs that can take a whole directory, which names no file itself.
+var deriveHints = []string{"tar", "zip", "7z", "compress-archive", "cp ", "mv ", "copy", "move", "rsync", "ditto"}
 
 // mightDerive lets a command that names no file and runs no archiver skip parsing.
 func (f *finder) mightDerive(cmd string) bool {
@@ -71,6 +72,11 @@ func (f *finder) mightDerive(cmd string) bool {
 			return true
 		}
 	}
+	return MightTakeDir(cmd)
+}
+
+// MightTakeDir is a cheap test for a command that could copy or archive a whole directory.
+func MightTakeDir(cmd string) bool {
 	lc := strings.ToLower(cmd)
 	for _, h := range deriveHints {
 		if strings.Contains(lc, h) {
@@ -384,6 +390,21 @@ func (f *finder) copies(prog string, args []word, cwd string) {
 				f.add(d, k, prog, run)
 			}
 			f.add(d+"/"+name, k, prog, run) // dest may be an existing directory
+		}
+		// A directory copied whole (cp -r . /tmp/p): each file under it, by its new path.
+		root := f.resolve(f.expand(s), cwd)
+		if root == "" {
+			continue
+		}
+		f.ensureFiles()
+		for j, n := 0, len(f.files); j < n; j++ {
+			rel, ok := strings.CutPrefix(f.files[j], strings.TrimSuffix(root, "/")+"/")
+			if !ok {
+				continue
+			}
+			run := f.meta[j].run
+			f.add(d+"/"+rel, j, prog, run)                     // cp -r src/ dest, or dest didn't exist
+			f.add(d+"/"+path.Base(root)+"/"+rel, j, prog, run) // dest existed: cp made dest/src
 		}
 	}
 }

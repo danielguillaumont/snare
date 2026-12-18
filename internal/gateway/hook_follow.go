@@ -218,16 +218,31 @@ func (h *Hook) refs(p hookPayload) refFound {
 		if !filepath.IsAbs(path) && !strings.HasPrefix(path, "/") {
 			path = filepath.Join(cwd, path)
 		}
-		for _, k := range shellref.ScriptNames(w.text, env, files) {
-			fresh = append(fresh, DerivedFile{Path: filepath.ToSlash(path), From: fromID(h.Cfg.Files[origin[k]].Path), Via: "script", Run: true})
+		names := shellref.ScriptNames(w.text, env, files)
+		if len(names) == 0 { // the directory may be reported through a symlink, as below
+			if real, err := filepath.EvalSymlinks(cwd); err == nil && real != cwd {
+				e := env
+				e.Cwd = real
+				names = shellref.ScriptNames(w.text, e, files)
+			}
+		}
+		for _, k := range names {
+			d := DerivedFile{Path: filepath.ToSlash(path), From: fromID(h.Cfg.Files[origin[k]].Path), Via: "script", Run: true}
+			fresh = append(fresh, d)
+			if real := RealPath(path); real != "" { // run later from the resolved directory
+				d.Path = filepath.ToSlash(real)
+				fresh = append(fresh, d)
+			}
 		}
 	}
 
 	var res shellref.Result
 	if cmd != "" {
 		res = shellref.Analyze(cmd, env, files)
-		if len(res.Hits) == 0 && shellref.MightSend(cmd) && namesAny(cmd, h.Cfg.Files, env.Windows) {
-			// The agent may report its directory through a symlink that Snare's paths don't use.
+		if len(res.Hits) == 0 && len(res.Derived) == 0 && (namesAny(cmd, files, env.Windows) || shellref.MightTakeDir(cmd)) {
+			// The agent may report its directory through a symlink that the watched or derived
+			// paths don't use. Only a command that names one, or takes a whole directory, pays
+			// for the system calls.
 			if real, err := filepath.EvalSymlinks(cwd); err == nil && real != cwd {
 				env.Cwd = real
 				res = shellref.Analyze(cmd, env, files)

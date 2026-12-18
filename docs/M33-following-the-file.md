@@ -119,7 +119,10 @@ Deriving is never blocked by itself: `cp .env .env.bak` is something people do.
 - a copy made through a tool not listed in §3 (`dd if=.env of=x`, a Python one-liner calling
   `shutil.copy`), unless that tool is also a sender;
 - a script that builds the honey file's name from pieces (`".env" + ".legacy"`);
-- an MCP tool that copies or uploads a file by path (M32 §8 still applies).
+- an MCP tool that copies or uploads a file by path (M32 §8 still applies);
+- a script that names a *copy* of the honey file, written with the agent's own file tool (one
+  written by a shell heredoc is followed): agents' file writes are checked against the honey
+  files only, so that an ordinary write reads no state (§7.7).
 
 ## 6. Failures and limits
 
