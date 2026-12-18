@@ -47,8 +47,9 @@ session:
 - **`from`** is the watched file it came from. The verdict and, for a honey file, the token
   are looked up from the config's `files` at match time, so a refreshed config still applies.
 - **Paths only.** No content, no value, no fingerprint is stored.
-- **Bounds.** At most 64 entries per session; the oldest goes first. Entries expire with the
-  session.
+- **Bounds.** At most 64 entries per session and 256 across all sessions; the oldest goes
+  first. Entries expire with the session. The hook reads the state file on every call, so the
+  list has to stay small: 256 entries is about 50 KB.
 - **Recorded before the call runs**, at PreToolUse, because that is the one event every agent
   sends. A copy the user then refuses, or one that fails, stays recorded; the only effect is
   that a later send of that path gets the watched file's answer.
@@ -155,8 +156,8 @@ Deriving is never blocked by itself: `cp .env .env.bak` is something people do.
 7. **Speed.** With 20 watched files and 64 derived paths, a 200-character sending command adds
    **under 50 µs** over M32's check (benchmark median of 3); a 20 KB file write adds **under
    100 µs**; a command with no sender and no writer skips the work.
-8. **Bounded state.** 1,000 derivations in one session keep 64; the state file stays under
-   64 KB with 64 sessions full.
+8. **Bounded state.** 1,000 derivations in one session keep 64; with 64 sessions deriving
+   paths of 100 characters, 256 are kept in all and the state file stays under 64 KB.
 9. **Docs.** M32 §5, M18 §2.7, the threat model, INTEGRATIONS and the README's limits say
    what's now caught and what still isn't (§5).
 
