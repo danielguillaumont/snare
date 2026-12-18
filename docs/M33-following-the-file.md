@@ -175,7 +175,50 @@ Deriving is never blocked by itself: `cp .env .env.bak` is something people do.
 
 ## Results
 
-*To be written after the build.*
+All on branch `m33-build`, 2026-12-18, on a Windows laptop (i7-11370H) unless a row says
+otherwise; CI runs the same tests. No model was run. The corpora were committed before any M33
+code (commit "M33: exfiltration and benign session corpora, written before any M33 code").
+
+| Exit criterion | Evidence | Result |
+|---|---|---|
+| 1. Exfiltration sequences | `TestFollowCorpora`, through the hook: **40 of 40 blocked** (threshold 36) in each agent: A 12 of 12, B 10 of 10, C 8 of 8, D 10 of 10. Every earlier call in a session is allowed, and each blocked send makes one egress callback | Met |
+| 2. Benign sequences | `TestFollowCorpora`: **0 of 80 matched** in each agent, honey or guard, and none of M32's 80 benign commands as one-call sessions | Met |
+| 3. M32's evasions flip | `TestFollowFlipsM32Evasions`: the copy, the variable and the agent-written script are blocked, and the alert says how the file left (`copy=cp-curl`, `copy=script-python`). `TestFollowDocumentedMisses` keeps §5's evasions unblocked | Met |
+| 4. All four agents | `TestFollowCorpora` runs per agent, class D with that agent's own write tool. The user's own `.env` through a derived path: guard answered **29 of 29** class A to C sessions that name the file. `TestFollowGuardModes`: each mode's answer. `TestSoloAgentsEndToEnd`: with the real binary and the installed Codex hook, the copy is allowed and sending it exits 2 | Met |
+| 4b. Symlinked directories | `TestFollowThroughSymlinks`: copy, archive and script, with the stored path and the agent's directory on either side of a symlink. Added after CI's first macOS run (changelog) | Met |
+| 5. Nothing but paths stored | `TestFollowStoresPathsOnly`: the derived files don't exist in the fixture, and the state holds no honey value, fingerprint or script text | Met |
+| 6. Concurrency | `TestFollowConcurrent`: **8 of 8** sends blocked (threshold 7) | Met |
+| 7. Speed | `TestFollowCost`, median of 3 on CI's runners (run 50239039943), table below. A sending command with 64 derived paths adds **29 µs on Linux, 74 µs on macOS and 89 µs on Windows** (bar: 50 µs). A 20 KB write adds **36, 79 and 118 µs** (bar: 100 µs) | **Met on Linux only.** Missed on macOS (command) and Windows (both) |
+| 8. Bounded state | `TestFollowBounded`: 1,000 derivations in one session keep 64; 64 sessions keep 256 in all, in a file of **34,816 bytes** | Met |
+| 9. Docs | M32 §5, M18 §2.7, the threat model, INTEGRATIONS and the README's limits. The site's FAQ changes with the next release | Met for the repository docs |
+
+**Speed, in full.** The added time is mostly one read of the derived-path file, which costs
+more on macOS and Windows. A session that has derived nothing pays under 8 µs.
+
+| CI runner | M32's check | M33, nothing derived | M33, 64 derived | 20 KB write, nothing watched | 20 KB write, 20 watched and 64 derived |
+|---|---|---|---|---|---|
+| Linux | 13.8 µs | +0.8 µs | +29.4 µs | 120.2 µs | +35.8 µs |
+| macOS | 27.4 µs | +0.2 µs | **+73.8 µs** | 234.8 µs | +78.8 µs |
+| Windows | 25.4 µs | +7.8 µs | **+89.3 µs** | 206.0 µs | **+118.3 µs** |
+
+Shared runners vary: an earlier run of this branch, before the symlink fix, measured +44.5 µs
+and +56.6 µs on Windows. The development laptop, under other load,
+measured +204 µs to +1.4 ms for the command over four runs during the build, too noisy to
+rank. 64 derived paths is the cap, so this is the worst case.
+Starting the hook's process takes milliseconds (3 to 20 ms on the same runners), so the miss
+isn't something a user would notice, but it is a miss against the registered bar.
+
+**Robustness.** `FuzzAnalyze`, 45 s on the final code after 60 s earlier in the build: no
+panic, no malformed derivation, no run over a second. Its first run found a redirect with no
+program (`>X00<*Y`) recorded as a derivation; that input is now a regression seed.
+
+**The suite can fail.** Without variables, 32 of 40 are blocked; without script runs, 30; without
+whole-directory archives, 39. With archive exclusions ignored, a benign session is matched.
+
+**Not covered:**
+- A real agent session: the sessions are the registered corpora, not an agent's own output.
+- Shapes outside the corpora. 40 of 40 says the registered shapes are handled, not that every
+  way of moving a file is.
 
 ## Changelog
 
@@ -184,3 +227,18 @@ Deriving is never blocked by itself: `cp .env .env.bak` is something people do.
   paths across all sessions. The registered bound (64 sessions of 64 entries under 64 KB)
   couldn't hold: 4,096 entries of two paths each are several hundred KB, read on every hook
   call. The per-session cap and the 64 KB bound are unchanged.
+- 2026-12-18, during the build, before the results:
+  - **§2, where the list lives.** In its own file beside the state, one line per entry, so that
+    only calls that could need it read it. `from` is a short hash of the watched file's path:
+    with full paths, 256 entries came to 66,230 bytes, over §7.8's bound.
+  - **§2, two origins.** An archive of a project holds both the honey file and the user's
+    `.env`, so a derived path is kept once per watched file it came from.
+  - **§3, whole directories.** `cp -r . /tmp/p` is followed too, as archives already were.
+  - **§4, the alert's key is `copy`.** `via` already says how a hit arrived and must not be
+    settable from a callback's query.
+  - **§5:** a script that names a copy, written with the agent's file tool, is a listed miss.
+  - **§3, symlinks.** CI's first macOS run allowed a send of a copy: the copy was made under
+    `/var/…` and Snare's path was `/private/var/…`. A command that names a watched or derived
+    file, or takes a whole directory, is now tried again from the resolved directory.
+  - **§7.7, how it's measured.** `TestFollowCost` times the same command with M33 off, on, and
+    on with 64 derived paths, on CI's Linux, macOS and Windows. The thresholds are unchanged.
