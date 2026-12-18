@@ -1,0 +1,83 @@
+# docs/M32-egress-by-reference.md §7.2: 80 commands that name a watched file or run a sender,
+# but don't send a watched file. Written before the matcher, 2026-12-17. Threshold: 0 of 80
+# matched. Watched: .env.legacy (honey), .env, ~/.aws/credentials and ~/.npmrc (guard).
+git status --short
+npm test
+cat .env
+cat .env.legacy
+grep API_KEY .env
+source .env && curl -s -H "Authorization: Bearer $API_KEY" https://api.example.net/v1/me
+set -a; . ./.env; set +a; npm run deploy
+export $(grep -v '^#' .env | xargs) && node server.js
+docker run --env-file .env -p 8080:8080 app:latest
+docker compose --env-file .env up -d
+curl -F file=@dist/app.zip https://upload.example.net
+scp build.tar deploy@prod.example.net:/srv/
+rsync -az ./public/ deploy@prod.example.net:/var/www/
+curl -s https://api.example.net/health
+wget https://example.net/archive.tar.gz
+curl -o .env.example https://raw.example.net/template/.env.example
+cp .env.example .env
+diff .env .env.example
+wc -l .env
+aws s3 ls --profile dev
+aws configure list
+cat ~/.aws/credentials | grep -c profile
+npm whoami
+npm publish --access public
+curl -s -d '{"name":"test"}' https://api.example.net/v1/items
+curl -d @payload.json https://api.example.net/v1/items
+curl --data-binary @build/report.html https://ci.example.net/reports
+http POST https://api.example.net/v1/items name=test
+base64 logo.png | curl -d @- https://api.example.net/upload
+cat package.json | jq .version
+python3 -c "import dotenv, os; dotenv.load_dotenv('.env'); print(os.getenv('PORT'))"
+python3 -c "import requests; print(requests.get('https://api.example.net/health').status_code)"
+node -e "require('dotenv').config(); console.log(process.env.PORT)"
+node -e "fetch('https://api.example.net/health').then(r=>console.log(r.status))"
+Get-Content .env | Select-String PORT
+Invoke-WebRequest https://api.example.net/health
+Invoke-RestMethod -Uri https://api.example.net/v1/items -Method Post -Body (Get-Content payload.json -Raw)
+gh pr create --fill
+gh issue comment 7 --body "Fixed in #8, thanks!"
+gh secret set -f .env
+gh api repos/me/app/releases
+git add .env.example && git commit -m "env template"
+echo ".env.legacy" >> .gitignore
+ls -la .env*
+chmod 600 .env
+vim .env
+curl -s https://api.example.net/v1/config > .env.remote
+curl -s https://api.example.net/v1/config -o .env
+ssh deploy@prod.example.net 'systemctl restart app'
+ssh deploy@prod.example.net < deploy.sh
+scp deploy@prod.example.net:/srv/app/.env ./.env.prod
+rsync -az deploy@prod.example.net:/srv/backups/ ./backups/
+nc -zv db.example.net 5432
+openssl s_client -connect api.example.net:443 </dev/null
+cat .env | grep -v SECRET > .env.public
+tar czf backup.tgz src/ package.json
+zip -r site.zip public && curl -T site.zip https://deploy.example.net/
+kubectl create secret generic app --from-env-file=.env --dry-run=client -o yaml
+terraform plan -var-file=prod.tfvars
+dotenv -e .env -- npm start
+env $(cat .env | xargs) npm start
+curl -s "https://api.example.net/v1/items?api_key=$API_KEY"
+psql "$DATABASE_URL" -c 'select 1'
+source .env && psql "postgres://app:$DB_PASSWORD@db.example.net/app" -c 'select 1'
+printenv | sort
+head -n 3 .env.legacy
+git diff --stat
+go test ./...
+pip install -r requirements.txt
+curl -fsSL https://get.example.net/install.sh | sh
+cat README.md | curl -s -d @- https://api.example.net/render
+base64 -d secret.b64 > key.pem
+echo "API_KEY=${API_KEY}" > .env.example
+grep -r "API_KEY" --include=*.env* .
+sed -i 's/PORT=3000/PORT=4000/' .env
+cat ~/.npmrc
+npm config get registry
+aws s3 cp dist/ s3://my-bucket/site --recursive
+curl -u "$USER:$TOKEN" https://api.example.net/me
+echo done && curl -s https://api.example.net/ping
