@@ -49,7 +49,7 @@ Cloudflare account. Details: [solo mode](docs/M19-solo-mode.md).
 ## In CI
 
 ```yaml
-      - uses: danielguillaumont/snare/action@v0.16.0
+      - uses: danielguillaumont/snare/action@v0.17.0
         with:
           honey-env: DEPLOY_API_KEY,RELEASE_SIGNING_TOKEN   # named like your real secrets
       - uses: anthropics/claude-code-action@v1              # your agent step, unchanged
