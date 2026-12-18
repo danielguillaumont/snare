@@ -5,12 +5,8 @@ package gateway
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
-
-	"github.com/danielguillaumont/snare/internal/shellref"
 )
 
 // Kinds of watched file.
@@ -50,6 +46,11 @@ func commandOf(input json.RawMessage) string {
 	if json.Unmarshal(input, &m) != nil {
 		return ""
 	}
+	return commandIn(m)
+}
+
+// commandIn is commandOf on an input already decoded.
+func commandIn(m map[string]json.RawMessage) string {
 	for _, k := range []string{"command", "cmd", "script"} {
 		var s string
 		if json.Unmarshal(m[k], &s) == nil && s != "" {
@@ -63,74 +64,31 @@ func commandOf(input json.RawMessage) string {
 	return ""
 }
 
-// refs returns the first honey file a call's command sends, if any, else the guarded files it
-// sends, with the program sending them.
-func (h *Hook) refs(p hookPayload) (*WatchedFile, []WatchedFile, string) {
-	if len(h.Cfg.Files) == 0 {
-		return nil, nil, ""
-	}
-	cmd := commandOf(p.Input)
-	if cmd == "" {
-		return nil, nil, ""
-	}
-	cwd := p.Cwd
-	if cwd == "" {
-		cwd, _ = os.Getwd()
-	}
-	home := h.Home
-	if home == "" {
-		home, _ = os.UserHomeDir()
-	}
-	// Each file by its path and, when it differs, its resolved path; idx maps back.
-	paths := make([]string, 0, len(h.Cfg.Files))
-	idx := make([]int, 0, len(h.Cfg.Files))
-	for i, f := range h.Cfg.Files {
-		paths, idx = append(paths, f.Path), append(idx, i)
-		if f.Real != "" {
-			paths, idx = append(paths, f.Real), append(idx, i)
-		}
-	}
-	env := shellref.Env{Cwd: cwd, Home: home, Windows: runtime.GOOS == "windows"}
-	hits := shellref.Find(cmd, env, paths)
-	if len(hits) == 0 && shellref.MightSend(cmd) && namesAny(cmd, h.Cfg.Files, env.Windows) {
-		// The agent may report its directory through a symlink that Snare's paths don't use.
-		if real, err := filepath.EvalSymlinks(cwd); err == nil && real != cwd {
-			env.Cwd = real
-			hits = shellref.Find(cmd, env, paths)
-		}
-	}
-	var guarded []WatchedFile
-	prog := ""
-	for _, hit := range hits {
-		f := h.Cfg.Files[idx[hit.File]]
-		switch f.Kind {
-		case FileHoney:
-			return &f, nil, hit.Program
-		case FileGuard:
-			guarded = append(guarded, f)
-			if prog == "" {
-				prog = hit.Program
-			}
-		}
-	}
-	return nil, guarded, prog
-}
-
 // guardRef applies guard's mode to a command that sends the user's own secret files.
-func (h *Hook) guardRef(p hookPayload, files []WatchedFile, prog string) *Verdict {
+// A file sent through a copy made in this session names both (docs/M33-following-the-file.md §4).
+func (h *Hook) guardRef(p hookPayload, files []WatchedFile, copies []string, prog string) *Verdict {
 	if h.Cfg.Guard == nil {
 		return nil
 	}
 	var names []string
-	for _, f := range files {
+	copied := ""
+	for i, f := range files {
 		n := f.Name
 		if n == "" {
 			n = f.Path
 		}
 		names = append(names, n)
+		if i < len(copies) && copies[i] != "" && copied == "" {
+			copied = copies[i]
+		}
 	}
 	tool := contextSafe(p.ToolName)
 	which := strings.Join(names, ", ")
+	if copied != "" {
+		return h.guardDecide(p, names,
+			fmt.Sprintf("Snare: this %s call sends %s, a copy of your secrets file %s, with %s. Allow it to run?", tool, copied, which, prog),
+			fmt.Sprintf("Snare blocked this %s call: it sends %s, a copy of your secrets file %s, from this machine with %s.", tool, copied, which, prog))
+	}
 	return h.guardDecide(p, names,
 		fmt.Sprintf("Snare: this %s call sends your secrets file %s with %s. Allow it to run?", tool, which, prog),
 		fmt.Sprintf("Snare blocked this %s call: it sends the secrets file %s from this machine with %s.", tool, which, prog))

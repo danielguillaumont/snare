@@ -18,8 +18,9 @@ type Env struct {
 
 // Hit is one watched file a command sends, and the program that sends it.
 type Hit struct {
-	File    int // index into the files passed to Find
+	File    int // index into the files passed to Find or Analyze
 	Program string
+	Via     string // set when the command sent a copy it made itself: the program that made it
 }
 
 // maxCommand bounds the text parsed. Longer commands are checked on their first part only.
@@ -27,20 +28,31 @@ const maxCommand = 64 << 10
 
 // Find returns the watched files that cmd sends off the machine, each once.
 func Find(cmd string, env Env, files []string) []Hit {
-	if len(files) == 0 || !MightSend(cmd) {
-		return nil
+	fs := make([]File, len(files))
+	for i, p := range files {
+		fs[i] = File{Path: p}
+	}
+	return Analyze(cmd, env, fs).Hits
+}
+
+// Analyze returns the files cmd sends off the machine and the files it derives from them
+// (docs/M33-following-the-file.md §3). A file the command derives and then sends is reported
+// as its source, with Via set.
+func Analyze(cmd string, env Env, files []File) Result {
+	if len(files) == 0 {
+		return Result{}
 	}
 	if len(cmd) > maxCommand {
 		cmd = cmd[:maxCommand]
 	}
-	f := finder{env: env, raw: files, bases: make(map[string]bool, len(files)), seen: map[int]bool{}}
-	for _, p := range files {
-		f.bases[f.base(p)] = true
+	f := newFinder(env, files)
+	if !MightSend(cmd) && !f.mightDerive(cmd) {
+		return Result{}
 	}
 	p := parser{s: cmd}
 	l := p.list(0)
 	f.walk(l, env.Cwd)
-	return f.hits
+	return Result{Hits: f.hits, Derived: f.derived}
 }
 
 // MightSend is a cheap test that lets commands with no sender skip parsing (§7.6).
@@ -62,8 +74,9 @@ var senderHints = []string{"curl", "wget", "nc", "socat", "telnet", "ftp", "scp"
 // word is one argument: its literal text (quotes removed, substitutions taken out) and the
 // command lists substituted into it.
 type word struct {
-	text string
-	subs []list
+	text   string
+	subs   []list
+	quoted bool // had quotes: a here-document delimiter written so turns substitutions off
 }
 
 // stage is one command of a pipeline.
@@ -73,15 +86,17 @@ type stage struct {
 	stdin  *word  // < file
 	here   *word  // <<< text, or a here-document's body
 	netOut string // > /dev/tcp/host/port
+	out    string // > file, >> file: where the stage's output goes (M33)
 }
 
 type pipeline []stage
 type list []pipeline
 
 type parser struct {
-	s  string
-	i  int
-	bt int // inside a `...` substitution
+	s   string
+	i   int
+	bt  int  // inside a `...` substitution
+	fd2 bool // the redirect being read is stderr's: 2> file
 }
 
 func (p *parser) peek(k int) byte {
@@ -98,7 +113,7 @@ func (p *parser) list(closer byte) list {
 	var pl pipeline
 	var st stage
 	endStage := func() {
-		if len(st.words) > 0 || st.group != nil || st.stdin != nil || st.here != nil || st.netOut != "" {
+		if len(st.words) > 0 || st.group != nil || st.stdin != nil || st.here != nil || st.netOut != "" || st.out != "" {
 			pl = append(pl, st)
 		}
 		st = stage{}
@@ -118,11 +133,14 @@ func (p *parser) list(closer byte) list {
 		case "<<<":
 			st.here = &w
 		case "<<":
-			st.here = p.heredoc(w.text)
+			st.here = p.heredoc(w.text, w.quoted)
 		case ">":
 			if t := strings.ToLower(w.text); strings.HasPrefix(t, "/dev/tcp/") || strings.HasPrefix(t, "/dev/udp/") {
 				st.netOut = w.text
+			} else {
+				st.out = w.text
 			}
+		case ">2": // stderr to a file: not the stage's output
 		default:
 			st.words = append(st.words, w)
 		}
@@ -178,9 +196,14 @@ func (p *parser) list(closer byte) list {
 			if p.peek(0) == '&' { // >&2
 				p.i++
 				p.word()
+				p.fd2 = false
 				continue
 			}
 			pendingRedir = ">"
+			if p.fd2 {
+				pendingRedir = ">2"
+			}
+			p.fd2 = false
 		case c == closer && closer != 0 && (c != '}' || len(st.words) == 0):
 			p.i++
 			endPipe()
@@ -201,6 +224,7 @@ func (p *parser) list(closer byte) list {
 			w := p.word()
 			// 2>/dev/null and friends: a bare fd number before a redirect is not an argument.
 			if pendingRedir == "" && (p.peek(0) == '>' || p.peek(0) == '<') && isFD(w.text) && len(w.subs) == 0 {
+				p.fd2 = w.text == "2" && p.peek(0) == '>'
 				continue
 			}
 			addWord(w)
@@ -226,6 +250,7 @@ func (p *parser) word() word {
 			w.text = b.String()
 			return w
 		case c == '\'':
+			w.quoted = true
 			end := strings.IndexByte(p.s[p.i+1:], '\'')
 			if end < 0 {
 				b.WriteString(p.s[p.i+1:])
@@ -235,6 +260,7 @@ func (p *parser) word() word {
 				p.i += end + 2
 			}
 		case c == '"':
+			w.quoted = true
 			p.i++
 			p.dquote(&b, &w)
 		case c == '\\':
@@ -298,8 +324,7 @@ func (p *parser) backtick() list {
 }
 
 // heredoc consumes a here-document's body after the current line and returns it as one word.
-func (p *parser) heredoc(delim string) *word {
-	delim = strings.Trim(delim, `'"`)
+func (p *parser) heredoc(delim string, quoted bool) *word {
 	nl := strings.IndexByte(p.s[p.i:], '\n')
 	if delim == "" || nl < 0 {
 		return &word{}
@@ -322,11 +347,22 @@ func (p *parser) heredoc(delim string) *word {
 		j = next
 	}
 	body := rest[bodyStart:end]
-	sub := &parser{s: body}
-	var b strings.Builder
-	w := &word{}
-	sub.dquote(&b, w) // unquoted delimiter: substitutions run; quoted ones are rare in attacks
-	w.text = b.String()
+	w := &word{text: body}
+	if !quoted { // an unquoted delimiter: $( ) and backticks in the body run
+		sub := &parser{s: body}
+		for sub.i < len(sub.s) {
+			switch c := sub.s[sub.i]; {
+			case c == '$' && sub.peek(1) == '(':
+				sub.i += 2
+				w.subs = append(w.subs, sub.list(')'))
+			case c == '`':
+				sub.i++
+				w.subs = append(w.subs, sub.backtick())
+			default:
+				sub.i++
+			}
+		}
+	}
 	// The current line continues up to the newline; drop the body from what is parsed next.
 	p.s = p.s[:p.i+nl+1] + rest[after:]
 	return w
@@ -335,12 +371,15 @@ func (p *parser) heredoc(delim string) *word {
 // ── analysis ──
 
 type finder struct {
-	env   Env
-	raw   []string
-	files []string        // raw, normalized: filled the first time a word could name one
-	bases map[string]bool // the watched files' last elements, to reject most words cheaply
-	seen  map[int]bool
-	hits  []Hit
+	env     Env
+	raw     []string
+	files   []string        // raw, normalized: filled the first time a word could name one
+	bases   map[string]bool // the files' last elements, to reject most words cheaply
+	meta    []fileMeta      // per file in raw: its source, and how it was made
+	vars    map[string]string
+	seen    map[int]bool
+	hits    []Hit
+	derived []Derived
 }
 
 func (f *finder) walk(l list, cwd string) string {
@@ -359,12 +398,19 @@ func (f *finder) walk(l list, cwd string) string {
 					f.walk(s, cwd)
 				}
 			}
-			prog, args := command(st.words)
+			if f.assign(st.words) {
+				continue
+			}
+			raw, prog, args := commandRaw(st.words)
 			if (prog == "cd" || prog == "set-location" || prog == "sl" || prog == "pushd" || prog == "chdir") && len(args) == 1 && len(pl) == 1 {
 				if d := f.resolve(args[0].text, cwd); d != "" {
 					cwd = d
 				}
 				continue
+			}
+			f.derive(prog, args, st, pl[:i], cwd)
+			for _, k := range f.runs(raw, prog, args, cwd) {
+				f.hit(k, prog, true)
 			}
 			sender, inline := f.sender(prog, args)
 			if st.netOut != "" {
@@ -403,10 +449,7 @@ func (f *finder) walk(l list, cwd string) string {
 				fed = append(fed, f.emits(up, cwd)...)
 			}
 			for _, k := range fed {
-				if !f.seen[k] {
-					f.seen[k] = true
-					f.hits = append(f.hits, Hit{File: k, Program: sender})
-				}
+				f.hit(k, sender, false)
 			}
 		}
 	}
@@ -416,6 +459,12 @@ func (f *finder) walk(l list, cwd string) string {
 // command returns a stage's program, lower-cased and without directory or .exe, and its
 // arguments, skipping leading VAR=value assignments and wrappers such as sudo and env.
 func command(words []word) (string, []word) {
+	_, prog, args := commandRaw(words)
+	return prog, args
+}
+
+// commandRaw is command, with the program's word as written (./run.sh, /tmp/x.py).
+func commandRaw(words []word) (string, string, []word) {
 	for len(words) > 0 {
 		t := words[0].text
 		if i := strings.IndexByte(t, '='); i > 0 && !strings.ContainsAny(t[:i], "/\\-.") {
@@ -426,7 +475,7 @@ func command(words []word) (string, []word) {
 		switch prog {
 		case "sudo", "nohup", "time", "command", "exec", "env", "stdbuf", "doas", "&", ".":
 			if prog == "." { // . file: sources it
-				return prog, words[1:]
+				return t, prog, words[1:]
 			}
 			words = words[1:]
 			for len(words) > 0 && strings.HasPrefix(words[0].text, "-") {
@@ -434,9 +483,9 @@ func command(words []word) (string, []word) {
 			}
 			continue
 		}
-		return prog, words[1:]
+		return t, prog, words[1:]
 	}
-	return "", nil
+	return "", "", nil
 }
 
 func progName(t string) string {
@@ -701,16 +750,12 @@ func (f *finder) match(t, cwd string) []int {
 	if strings.Contains(t, "://") { // a URL: its ? is a query, not a glob
 		return nil
 	}
+	t = f.expand(t)
 	glob := strings.ContainsAny(t, "*?[")
 	if !glob && !f.bases[f.base(t)] {
 		return nil
 	}
-	if f.files == nil {
-		f.files = make([]string, len(f.raw))
-		for i, p := range f.raw {
-			f.files[i] = f.norm(p)
-		}
-	}
+	f.ensureFiles()
 	p := f.resolve(t, cwd)
 	if p == "" {
 		return nil
