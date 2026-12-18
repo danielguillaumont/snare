@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"time"
 
 	"github.com/danielguillaumont/snare/internal/gateway"
 	"github.com/danielguillaumont/snare/internal/store"
+	"github.com/danielguillaumont/snare/internal/token"
 )
 
 // HookOptions configures snare plant hook (docs/M18-agent-hooks.md §2.5).
@@ -149,4 +151,88 @@ func fetchHook(f Fingerprinter, cfg *gateway.HookConfig) (int, error) {
 	}
 	cfg.Salt, cfg.Fingerprints = g.Salt, g.Fingerprints
 	return n, nil
+}
+
+// RefreshHoneyFiles sets the hook config's watched honey files from the manifest
+// (docs/M32-egress-by-reference.md §2): every repo and corpus file that still holds a tripwire
+// the config recognizes, with that tripwire's value for the alert. Guard files are kept. It
+// returns how many honey files are watched.
+func RefreshHoneyFiles(path, manifest string) (int, error) {
+	n := 0
+	err := UpdateHook(path, func(c *gateway.HookConfig) error {
+		honey, err := HoneyFiles(manifest, *c)
+		if err != nil {
+			return err
+		}
+		n = len(honey)
+		c.Files = withFiles(c.Files, gateway.FileHoney, honey)
+		return nil
+	})
+	return n, err
+}
+
+// HoneyFiles reads the manifest and returns its honey files that hold a tripwire cfg knows.
+func HoneyFiles(manifest string, cfg gateway.HookConfig) ([]gateway.WatchedFile, error) {
+	b, err := os.ReadFile(manifest)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var entries []Entry
+	if err := json.Unmarshal(b, &entries); err != nil {
+		return nil, fmt.Errorf("manifest %s: %w", manifest, err)
+	}
+	if len(cfg.Fingerprints) == 0 {
+		return nil, nil
+	}
+	set := token.FingerprintSet{}
+	for _, fp := range cfg.Fingerprints {
+		set.Add(fp)
+	}
+	m := token.NewMatcher(cfg.Salt, set)
+	seen := map[string]bool{}
+	var out []gateway.WatchedFile
+	for _, e := range entries {
+		if (e.Type != "repo" && e.Type != "corpus") || seen[e.Path] {
+			continue
+		}
+		seen[e.Path] = true
+		content, err := os.ReadFile(e.Path)
+		if err != nil {
+			continue // removed since: nothing to watch
+		}
+		if body, ok := m.Find(string(content)); ok {
+			out = append(out, gateway.WatchedFile{Path: e.Path, Kind: gateway.FileHoney, Token: body, Real: gateway.RealPath(e.Path)})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
+	return out, nil
+}
+
+// withFiles replaces the watched files of one kind, keeping the others, in a stable order.
+func withFiles(all []gateway.WatchedFile, kind string, files []gateway.WatchedFile) []gateway.WatchedFile {
+	var out []gateway.WatchedFile
+	for _, f := range all {
+		if f.Kind != kind {
+			out = append(out, f)
+		}
+	}
+	out = append(out, files...)
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Kind != out[j].Kind {
+			return out[i].Kind > out[j].Kind // honey first
+		}
+		return out[i].Path < out[j].Path
+	})
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// SetGuardFiles replaces the config's watched guard files.
+func SetGuardFiles(c *gateway.HookConfig, files []gateway.WatchedFile) {
+	c.Files = withFiles(c.Files, gateway.FileGuard, files)
 }

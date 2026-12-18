@@ -128,6 +128,12 @@ snare hook install -agent codex -undo
 - **A project can't switch it off.** In each agent, a repository's own hooks are added to
   yours, and any deny wins. You can still disable or untrust Snare's hook yourself, as in
   Claude Code.
+- **A file sent by name.** A shell command that sends the honey file by naming it
+  (`curl -d @.env.legacy`, `base64 .env.legacy | nc …`) is blocked like the value itself; the
+  same shape with a file guard read secrets from (`cat ~/.aws/credentials | curl -d @- …`) gets
+  guard's answer. `snare up` and `snare guard refresh` write the paths into the hook config;
+  the hook never opens the files. What it can't see is listed in
+  [M32 §5](M32-egress-by-reference.md#5-evasions-it-wont-catch).
 - **In Copilot, a failing hook denies the call.** So Snare answers every Copilot event with
   exit 0 and puts the verdict in JSON. On macOS and Linux the entry runs through
   `bash ... || true`, so a moved or deleted `snare` binary is no answer rather than a deny.

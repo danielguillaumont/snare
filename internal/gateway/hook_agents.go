@@ -201,6 +201,8 @@ type cursorEvent struct {
 	Input          json.RawMessage `json:"tool_input"`
 	Output         json.RawMessage `json:"tool_output"`
 	Command        string          `json:"command"`
+	Cwd            string          `json:"cwd"`
+	Roots          []string        `json:"workspace_roots"`
 }
 
 func readCursor(payload []byte) (hookPayload, bool) {
@@ -208,7 +210,10 @@ func readCursor(payload []byte) (hookPayload, bool) {
 	if err := json.Unmarshal(payload, &e); err != nil {
 		return hookPayload{}, false
 	}
-	p := hookPayload{SessionID: e.ConversationID, Event: e.Event}
+	p := hookPayload{SessionID: e.ConversationID, Event: e.Event, Cwd: e.Cwd}
+	if p.Cwd == "" && len(e.Roots) > 0 {
+		p.Cwd = e.Roots[0]
+	}
 	switch e.Event {
 	case "beforeShellExecution":
 		p.Phase, p.CanAsk, p.ToolName = phasePre, true, "Shell"
@@ -233,6 +238,7 @@ func readCursor(payload []byte) (hookPayload, bool) {
 type copilotEvent struct {
 	Event     string          `json:"hook_event_name"`
 	SessionID string          `json:"session_id"`
+	Cwd       string          `json:"cwd"`
 	ToolName  string          `json:"tool_name"`
 	Input     json.RawMessage `json:"tool_input"`
 	Result    json.RawMessage `json:"tool_result"`
@@ -244,7 +250,7 @@ func readCopilot(payload []byte) (hookPayload, bool) {
 	if err := json.Unmarshal(payload, &e); err != nil {
 		return hookPayload{}, false
 	}
-	p := hookPayload{SessionID: e.SessionID, Event: e.Event, ToolName: e.ToolName, Input: decodedJSON(e.Input)}
+	p := hookPayload{SessionID: e.SessionID, Event: e.Event, Cwd: e.Cwd, ToolName: e.ToolName, Input: decodedJSON(e.Input)}
 	switch e.Event {
 	case "PreToolUse":
 		// Copilot shows its prompt for "ask", and turns it into a deny itself where nobody can

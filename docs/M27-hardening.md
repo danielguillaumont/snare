@@ -149,7 +149,7 @@ and the table says "API added"; the finding itself was confirmed by reading the 
 | 1.1 | The scan budget still holds | `TestSignerScanStaysBounded` (5,000 decoys, 100k-character run, 2,000 v1 shapes) | n/a | ≤ 256 MACs |
 | 1.2 | 4,200 letters before a honey value get a tool call through the hook | `TestMatcherPaddingCannotHideAToken`, `TestHookDocumentedEvasionsAreNotBlocked` | Yes | Blocked |
 | 1.2 | A tool input over 16 MiB is cut, fails to parse, and is allowed | `TestHookOversizedToolInputIsBlocked` | API added | Blocked; results and detect-only installs pass and are recorded |
-| 1.2 | `curl -d @.env`, `base64 .env \| curl`, a script reading the file | `TestHookDocumentedEvasionsAreNotBlocked` | n/a | Not blocked, as documented |
+| 1.2 | `curl -d @.env`, `base64 .env \| curl`, a script reading the file | `TestHookDocumentedEvasionsAreNotBlocked` | n/a | Not blocked, as documented. Since [M32](M32-egress-by-reference.md) the first two, and a one-liner naming the file, are blocked when the file is watched (`TestRefFlipsTheDocumentedEvasions`) |
 | 2 | 2,000 junk requests hold the relay's store for 7 days | Conformance step 6 (Go relay and Worker); `TestStoreAckDeletesAndPerSourceCap`; Worker unit test | Yes (conformance on the old Go relay: all 5 acknowledged envelopes still served) | Polled envelopes deleted |
 | 2 | One sender can use the whole daily cap | Same, plus `sourceKey groups IPv6 by /64` | API added | 100 per sender (/64) per day |
 | 2 | A hit whose replay fails is skipped by the cursor | `TestRelayPollerRetriesFailedReplays` | API added | Retried; skipped after 3 tries and counted in `snare status` |

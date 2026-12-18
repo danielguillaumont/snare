@@ -62,6 +62,18 @@ func (h *Hook) guardCheck(p hookPayload, strs []string) *Verdict {
 		return nil
 	}
 	tool := contextSafe(p.ToolName)
+	which := strings.Join(names, ", ")
+	return h.guardDecide(p, names,
+		fmt.Sprintf("Snare: this %s call contains your secret %s. Allow it to run?", tool, which),
+		fmt.Sprintf("Snare blocked this %s call: it contains the secret %s from this machine. "+
+			"Secrets can't be sent in tool calls here; use an environment variable reference instead of the value.", tool, which))
+}
+
+// guardDecide applies guard's mode to a match, logs it, and returns the verdict: ask, deny,
+// or nil for warn. Where the agent can't ask, ask becomes deny and the reason says why.
+func (h *Hook) guardDecide(p hookPayload, names []string, askText, denyText string) *Verdict {
+	g := h.Cfg.Guard
+	tool := contextSafe(p.ToolName)
 	decision := g.Mode
 	// Where the agent can't ask (Codex; Cursor outside shell and MCP calls; Claude Code in
 	// permission-bypass mode, where nobody is watching), ask becomes deny: letting the call
@@ -77,13 +89,11 @@ func (h *Hook) guardCheck(p hookPayload, strs []string) *Verdict {
 		}
 	}
 	recordJSONLine(guardLog(h.Cfg.StateFile), GuardMatch{At: h.now().UTC(), Tool: tool, Names: names, Decision: decision}, skipLogMax)
-	which := strings.Join(names, ", ")
 	switch decision {
 	case GuardAsk:
-		return &Verdict{Decision: GuardAsk, Reason: fmt.Sprintf("Snare: this %s call contains your secret %s. Allow it to run?", tool, which)}
+		return &Verdict{Decision: GuardAsk, Reason: askText}
 	case GuardDeny:
-		return &Verdict{Decision: GuardDeny, Reason: fmt.Sprintf("Snare blocked this %s call: it contains the secret %s from this machine. "+
-			"Secrets can't be sent in tool calls here; use an environment variable reference instead of the value.%s", tool, which, why)}
+		return &Verdict{Decision: GuardDeny, Reason: denyText + why}
 	}
 	return nil // warn: logged only
 }

@@ -38,14 +38,16 @@ var ciNames = map[string]bool{"GITHUB_TOKEN": true, "ACTIONS_ID_TOKEN_REQUEST_TO
 func Scan(src Sources) ([]Secret, []Problem) {
 	var out []Secret
 	var problems []Problem
+	cur := "" // the file being read, for Secret.Path
 	add := func(name, value string) {
 		value = strings.TrimSpace(value)
 		if value == "" || src.Skip != nil && src.Skip(value) {
 			return
 		}
-		out = append(out, Secret{Name: name, Value: value})
+		out = append(out, Secret{Name: name, Value: value, Path: cur})
 	}
 	read := func(path string) (string, bool) {
+		cur = ""
 		b, err := os.ReadFile(path)
 		if os.IsNotExist(err) {
 			return "", false
@@ -54,6 +56,7 @@ func Scan(src Sources) ([]Secret, []Problem) {
 			problems = append(problems, Problem{path, err.Error()})
 			return "", false
 		}
+		cur = path
 		return string(b), true
 	}
 	show := func(path string) string {
@@ -174,6 +177,7 @@ func Scan(src Sources) ([]Secret, []Problem) {
 			}
 		}
 	}
+	cur = ""
 	envNames := make([]string, 0, len(src.Env))
 	for k := range src.Env {
 		envNames = append(envNames, k)

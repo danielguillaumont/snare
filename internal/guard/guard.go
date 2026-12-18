@@ -17,6 +17,7 @@ import (
 type Secret struct {
 	Name  string
 	Value string
+	Path  string // the file it was read from; empty for an environment variable
 }
 
 // Entry is what a hook config holds for one guarded secret.
