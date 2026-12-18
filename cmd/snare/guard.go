@@ -202,7 +202,7 @@ func guardFiles(secrets []guard.Secret, refused []guard.Entry, home string) []ga
 				name = "~/" + filepath.ToSlash(rel)
 			}
 		}
-		out = append(out, gateway.WatchedFile{Path: s.Path, Kind: gateway.FileGuard, Name: name})
+		out = append(out, gateway.WatchedFile{Path: s.Path, Kind: gateway.FileGuard, Name: name, Real: gateway.RealPath(s.Path)})
 	}
 	return out
 }

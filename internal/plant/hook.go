@@ -204,7 +204,7 @@ func HoneyFiles(manifest string, cfg gateway.HookConfig) ([]gateway.WatchedFile,
 			continue // removed since: nothing to watch
 		}
 		if body, ok := m.Find(string(content)); ok {
-			out = append(out, gateway.WatchedFile{Path: e.Path, Kind: gateway.FileHoney, Token: body})
+			out = append(out, gateway.WatchedFile{Path: e.Path, Kind: gateway.FileHoney, Token: body, Real: gateway.RealPath(e.Path)})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })

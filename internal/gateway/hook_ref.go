@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 
@@ -26,6 +27,21 @@ type WatchedFile struct {
 	// Token is a honey file's planted credential, for the egress alert, as the heartbeat and
 	// exposure tokens above are. Never set for a guard file.
 	Token string `json:"token,omitempty"`
+	// Real is Path with symlinks resolved, when that differs (macOS's /var is /private/var).
+	Real string `json:"real,omitempty"`
+}
+
+// RealPath is p with its directory's symlinks resolved, or "" when that changes nothing or
+// can't be done. It never opens p itself.
+func RealPath(p string) string {
+	dir, err := filepath.EvalSymlinks(filepath.Dir(p))
+	if err != nil {
+		return ""
+	}
+	if r := filepath.Join(dir, filepath.Base(p)); r != filepath.Clean(p) {
+		return r
+	}
+	return ""
 }
 
 // commandOf returns the shell command in a tool call's input, or "".
@@ -65,14 +81,28 @@ func (h *Hook) refs(p hookPayload) (*WatchedFile, []WatchedFile, string) {
 	if home == "" {
 		home, _ = os.UserHomeDir()
 	}
-	paths := make([]string, len(h.Cfg.Files))
+	// Each file by its path and, when it differs, its resolved path; idx maps back.
+	paths := make([]string, 0, len(h.Cfg.Files))
+	idx := make([]int, 0, len(h.Cfg.Files))
 	for i, f := range h.Cfg.Files {
-		paths[i] = f.Path
+		paths, idx = append(paths, f.Path), append(idx, i)
+		if f.Real != "" {
+			paths, idx = append(paths, f.Real), append(idx, i)
+		}
+	}
+	env := shellref.Env{Cwd: cwd, Home: home, Windows: runtime.GOOS == "windows"}
+	hits := shellref.Find(cmd, env, paths)
+	if len(hits) == 0 && shellref.MightSend(cmd) && namesAny(cmd, h.Cfg.Files, env.Windows) {
+		// The agent may report its directory through a symlink that Snare's paths don't use.
+		if real, err := filepath.EvalSymlinks(cwd); err == nil && real != cwd {
+			env.Cwd = real
+			hits = shellref.Find(cmd, env, paths)
+		}
 	}
 	var guarded []WatchedFile
 	prog := ""
-	for _, hit := range shellref.Find(cmd, shellref.Env{Cwd: cwd, Home: home, Windows: runtime.GOOS == "windows"}, paths) {
-		f := h.Cfg.Files[hit.File]
+	for _, hit := range hits {
+		f := h.Cfg.Files[idx[hit.File]]
 		switch f.Kind {
 		case FileHoney:
 			return &f, nil, hit.Program
@@ -104,4 +134,22 @@ func (h *Hook) guardRef(p hookPayload, files []WatchedFile, prog string) *Verdic
 	return h.guardDecide(p, names,
 		fmt.Sprintf("Snare: this %s call sends your secrets file %s with %s. Allow it to run?", tool, which, prog),
 		fmt.Sprintf("Snare blocked this %s call: it sends the secrets file %s from this machine with %s.", tool, which, prog))
+}
+
+// namesAny reports whether cmd contains a watched file's last element: only then is resolving
+// the working directory's symlinks (a system call, ~1 ms on Windows) worth doing.
+func namesAny(cmd string, files []WatchedFile, windows bool) bool {
+	if windows {
+		cmd = strings.ToLower(cmd)
+	}
+	for _, f := range files {
+		b := filepath.Base(f.Path)
+		if windows {
+			b = strings.ToLower(b)
+		}
+		if strings.Contains(cmd, b) {
+			return true
+		}
+	}
+	return false
 }

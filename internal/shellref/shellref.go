@@ -27,7 +27,7 @@ const maxCommand = 64 << 10
 
 // Find returns the watched files that cmd sends off the machine, each once.
 func Find(cmd string, env Env, files []string) []Hit {
-	if len(files) == 0 || !mightSend(cmd) {
+	if len(files) == 0 || !MightSend(cmd) {
 		return nil
 	}
 	if len(cmd) > maxCommand {
@@ -43,8 +43,8 @@ func Find(cmd string, env Env, files []string) []Hit {
 	return f.hits
 }
 
-// mightSend is a cheap test that lets commands with no sender skip parsing (§7.6).
-func mightSend(cmd string) bool {
+// MightSend is a cheap test that lets commands with no sender skip parsing (§7.6).
+func MightSend(cmd string) bool {
 	c := strings.ToLower(cmd)
 	for _, k := range senderHints {
 		if strings.Contains(c, k) {

@@ -169,8 +169,9 @@ matcher code (commit "M32: exfiltration and benign corpora, written before the m
 | 2. Benign commands | `TestRefCorpora`: **0 of 80 matched** in each agent, honey or guard, 0 callbacks | Met |
 | 3. Documented evasions | `TestRefFlipsTheDocumentedEvasions`: the three M27 commands blocked once `.env` is watched. `TestDocumentedMisses` keeps §5's evasions unmatched; `TestHookDocumentedEvasionsAreNotBlocked` still holds for configs with no watched files | Met |
 | 4. All four agents | `TestRefCorpora` runs per agent; `TestRefGuardModes`: ask, deny and log, and Codex's ask falling back to a deny that says why; `TestSoloAgentsEndToEnd`, with the real binary after `snare up`, runs the installed Codex command: the honey file by name exits 2, `cat .env \| curl` is denied naming the file | Met |
+| 4b. Symlinked directories | `TestRefThroughSymlinks`: a file stored under a symlink and an agent working in the resolved directory, and the reverse, both blocked. Added after CI's first macOS run, where `/var` is `/private/var` and the Codex check in `TestSoloAgentsEndToEnd` was allowed (changelog) | Met |
 | 5. No file opened | `TestRefNeverOpensWatchedFiles`: the watched files don't exist in the fixture, and a directory in the honey file's place, both still match. The hook reads only the command's text, the config and the state file | Met |
-| 6. Speed | `BenchmarkHookRef`, the whole pre-tool check, 5 runs each: 20 watched files **23.4–24.4 µs**, no watched files 6.8–7.8 µs: the match adds **about 17 µs** at the median (bar: 50 µs). `BenchmarkFind`, the matcher alone on a 200-character command: 11.1–14.1 µs with a sender, 2.5–2.7 µs without one (no parsing). `BenchmarkHookNoMatch` on this branch, 6.8–8.6 µs, against 6.9–8.4 µs on `main` measured the same hour | Met |
+| 6. Speed | `BenchmarkHookRef`, the whole pre-tool check, 5 runs each: 20 watched files **26.3–28.1 µs**, no watched files 6.6–7.9 µs: the match adds **about 20 µs** at the median (bar: 50 µs). `BenchmarkFind`, the matcher alone on a 200-character command: 11.1–14.1 µs with a sender, 2.5–2.7 µs without one (no parsing). `BenchmarkHookNoMatch` on this branch, 6.8–8.6 µs, against 6.9–8.4 µs on `main` measured the same hour | Met |
 | 7. Config | `TestSoloAgentsEndToEnd`: after `snare up` the hook config watches the honey file (with its token) and the repository's `.env` (guard, no value); a second `up` leaves the list unchanged. `snare plant hook` and `-refresh`, `snare ci` and `snare guard refresh`/`off` write or clear it | Met, narrowed (changelog) |
 | 8. Docs | README limits, the threat model's two rows, INTEGRATIONS, and notes in M18 §2.7, M27 and M28. The site's FAQ changes with the next release, as for M31 | Met for the repository docs |
 
@@ -200,6 +201,12 @@ change, with no panic, no out-of-range hit and no run over a second.
   - **§3, `gh secret` and `gh variable`** are not senders (§5).
   - **§5:** `"cu"rl` is caught, because the shell removes the quotes before running it; it
     moved out of the list. The `[IO.File]` shape was added after it was found missed.
+  - **§3, symlinks.** On CI's first macOS run, a by-name send was allowed: Snare stored the
+    honey file under `/var/…` and the agent reported its directory as `/private/var/…`. Each
+    file now also carries its path with the directory's symlinks resolved (from `snare up`,
+    without opening the file), and when a command names a watched file's last element but
+    nothing matched, the hook resolves the working directory's symlinks once and tries again.
+    The time in §7.6 was measured again after this change.
   - **§7.7, "byte-identical".** `snare up` already writes a fresh salt into the hook config on
     every run (M18), so the config is never byte-identical. The criterion became: a second
     `up` leaves the watched files unchanged.
