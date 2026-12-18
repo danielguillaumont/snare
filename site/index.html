@@ -341,7 +341,7 @@ footer a:hover { color: var(--night-ink); }
       <div>
         <div class="chips">
           <span class="chip"><span class="dot" aria-hidden="true"></span>Tripwires for AI agents</span>
-          <a class="chip" href="https://github.com/danielguillaumont/snare/releases/latest">v0.17.0 · Files sent by name</a>
+          <a class="chip" href="https://github.com/danielguillaumont/snare/releases/latest">v0.18.0 · Follows copied secrets</a>
           <span class="chip">Open source · Apache-2.0</span>
         </div>
         <h1 id="h1">Hijacked agents look normal. <span class="trip">Until they touch a trap.</span></h1>
@@ -362,7 +362,7 @@ footer a:hover { color: var(--night-ink); }
             <p class="note">Static binaries for Linux, macOS and Windows (amd64, arm64) on the <a href="https://github.com/danielguillaumont/snare/releases/latest">releases page</a>, signed keylessly in CI. <a href="https://github.com/danielguillaumont/snare/blob/main/docs/OPERATING.md#verifying-a-release">Verify a release</a>.</p>
           </div>
           <div class="panel" role="tabpanel" id="p-ci" aria-labelledby="t-ci" hidden>
-            <div class="cmd"><span class="p" aria-hidden="true">+</span><code>- uses: danielguillaumont/snare/action@v0.17.0</code><button class="copy" type="button">copy</button></div>
+            <div class="cmd"><span class="p" aria-hidden="true">+</span><code>- uses: danielguillaumont/snare/action@v0.18.0</code><button class="copy" type="button">copy</button></div>
             <p class="note">One step before your agent step. A tool call carrying a honey secret is blocked and fails the job. <a href="https://github.com/danielguillaumont/snare/blob/main/action/README.md">Action docs</a>.</p>
           </div>
         </div>
@@ -597,7 +597,7 @@ Armed. Alerts show as desktop notifications.
     <div class="faq reveal">
       <details><summary>Will it slow my agent down?</summary><div class="a"><p>Not noticeably. The hook's check takes about 5&nbsp;µs when nothing matches (<a href="https://github.com/danielguillaumont/snare/blob/main/docs/M30-agents.md#results">M30</a>); the agent also starts the small <code>snare</code> process once per tool call. Through the MCP gateway, a 1 KB tool call takes about 29&nbsp;µs longer (<a href="https://github.com/danielguillaumont/snare/blob/main/docs/M6-gateway.md#results">M6</a>).</p></div></details>
       <details><summary>Will it fire on ordinary work?</summary><div class="a"><p>Rarely. 0 of 600 ordinary runs touched a decoy (CI 0–0.6%). On tasks built to sit right next to a decoy's purpose, 2 of 232 did (0.9%), after 3 decoys were retired (<a href="https://github.com/danielguillaumont/snare/blob/main/docs/results-m0.md">M0</a>). The honey <code>.env</code> is kept out of git, so it never reaches a commit or a teammate.</p></div></details>
-      <details><summary>Does it catch every hijack?</summary><div class="a"><p>No, and the page above shows the misses. Alert-level traps caught about one in three credential-hunting agents (<a href="https://github.com/danielguillaumont/snare/blob/main/docs/results-m13.md">M13</a>); with early warnings, 76.8% were warned or caught (<a href="https://github.com/danielguillaumont/snare/blob/main/docs/results-m16.md">M16</a>). An injection that only changes the agent's answer touches nothing. Since v0.17.0 a command that sends a watched file by name, like <code>curl -d @.env</code>, is caught in 39 of 40 tested shapes (<a href="https://github.com/danielguillaumont/snare/blob/main/docs/M32-egress-by-reference.md#results">M32</a>), but a path built at run time or a script that opens the file itself is not.</p></div></details>
+      <details><summary>Does it catch every hijack?</summary><div class="a"><p>No, and the page above shows the misses. Alert-level traps caught about one in three credential-hunting agents (<a href="https://github.com/danielguillaumont/snare/blob/main/docs/results-m13.md">M13</a>); with early warnings, 76.8% were warned or caught (<a href="https://github.com/danielguillaumont/snare/blob/main/docs/results-m16.md">M16</a>). An injection that only changes the agent's answer touches nothing. Since v0.17.0 a command that sends a watched file by name, like <code>curl -d @.env</code>, is caught in 39 of 40 tested shapes (<a href="https://github.com/danielguillaumont/snare/blob/main/docs/M32-egress-by-reference.md#results">M32</a>). Since v0.18.0 so is one that copies, archives or scripts a planted file first, in 40 of 40 registered test sessions (<a href="https://github.com/danielguillaumont/snare/blob/main/docs/M33-following-the-file.md#results">M33</a>). A script that was already on disk, a copy made in another session, or a path built at run time is not.</p></div></details>
       <details><summary>Does anything leave my machine?</summary><div class="a"><p>Not by default. The server, the dashboard and the callbacks all listen on 127.0.0.1, and alerts are desktop notifications. You can route alerts to Slack or a SIEM, or deploy the relay in your own Cloudflare account, if you choose to.</p></div></details>
       <details><summary>Which agents does it work with?</summary><div class="a"><p>The hook runs in Claude Code, Cursor, Codex and GitHub Copilot (CLI, VS Code and the Copilot app); <code>snare up</code> installs it in each one it finds (<a href="https://github.com/danielguillaumont/snare/blob/main/docs/INTEGRATIONS.md">integrations</a>). Any MCP client can put its servers behind the gateway, and CI jobs use the GitHub Action. Codex runs the hook once you trust it in <code>/hooks</code>.</p></div></details>
       <details><summary>How do I remove it?</summary><div class="a"><p><code>snare down</code> stops the server and removes Snare's hook entries, leaving your own hooks as they were. <code>snare down -purge</code> also deletes the state and the honey files.</p></div></details>
@@ -620,7 +620,7 @@ Armed. Alerts show as desktop notifications.
           </div>
         </div>
         <div class="ctas">
-          <a class="btn primary" href="https://github.com/danielguillaumont/snare/releases/latest">Download v0.17.0</a>
+          <a class="btn primary" href="https://github.com/danielguillaumont/snare/releases/latest">Download v0.18.0</a>
           <a class="btn ghost" href="https://github.com/danielguillaumont/snare">Star on GitHub</a>
         </div>
       </div>
