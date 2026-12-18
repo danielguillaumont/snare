@@ -124,10 +124,12 @@ func (h *HTTP) match(ctx context.Context, in incoming) error {
 
 // contextKeys are the query parameters a Snare component may attach to its own callbacks
 // (docs/M6-gateway.md §4): which layer fired, which tool, which agent session, and what
-// containment the gateway took (docs/M8-containment.md). The input ledger (in0..in7,
+// containment the gateway took (docs/M8-containment.md), and how a hook saw a honey file leave
+// through a copy (copy, docs/M33-following-the-file.md §4; "via" is taken: it says how a hit
+// arrived, and must not come from the query). The input ledger (in0..in7,
 // src0..src7, docs/M9-provenance.md) is validated and stored separately. Nothing else from
 // the query is stored.
-var contextKeys = []string{"layer", "tool", "session", "contain"}
+var contextKeys = []string{"layer", "tool", "session", "contain", "copy"}
 
 // callbackContext renders the allowlisted query parameters as " key=value" pairs, first
 // value only, and only values of 1-64 characters from [A-Za-z0-9._-].

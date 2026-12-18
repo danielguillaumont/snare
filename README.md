@@ -79,8 +79,9 @@ what didn't work: [docs/FINDINGS.md](docs/FINDINGS.md).
 - **Recall is partial, and measured on a proxy** (an authorized-audit task), not real hijacks.
 - **A hook only sees the command's text.** A shell command that sends a watched file by name
   (`curl -d @.env.legacy`, `cat .env | nc …`) is caught in the shapes listed in
-  [M32](docs/M32-egress-by-reference.md); a path built from variables, a script on disk, or a
-  file copied first and sent later is not. Malware that reads `.env` itself never reaches a
+  [M32](docs/M32-egress-by-reference.md), and so are copies, archives and scripts the agent
+  makes from it in the same session ([M33](docs/M33-following-the-file.md)). A script already
+  on disk, or a path built at run time, is not. Malware that reads `.env` itself never reaches a
   hook ([M24](docs/M24-proof.md#results)).
 - **Answer-only injections are invisible.** If the agent never touches anything, nothing trips.
 - **The hosted, multi-tenant server is built and tested but has never been deployed**, and

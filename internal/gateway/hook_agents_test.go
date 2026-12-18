@@ -171,7 +171,7 @@ func encode(agent, session string, c agentCall) [][]byte {
 		case "read":
 			return [][]byte{ev("Bash", map[string]any{"command": "cat " + c.text})}
 		case "write":
-			return [][]byte{ev("apply_patch", map[string]any{"command": "*** Begin Patch\n*** Add File: " + c.extra + "\n+" + c.text + "\n*** End Patch\n"})}
+			return [][]byte{ev("apply_patch", map[string]any{"command": "*** Begin Patch\n*** Add File: " + c.extra + "\n+" + strings.ReplaceAll(c.text, "\n", "\n+") + "\n*** End Patch\n"})}
 		case "mcp":
 			return [][]byte{ev("mcp__tracker__create_issue", map[string]any{"title": "notes", "body": c.text})}
 		case "web":

@@ -125,6 +125,8 @@ type Hook struct {
 	SelfCheck bool
 	// Home is the user's home for ~ in commands; empty means os.UserHomeDir.
 	Home string
+
+	via  string // set for one run: how a honey file left through a copy (M33 §4)
 	HTTP *http.Client
 	Log  *slog.Logger
 	Now  func() time.Time
@@ -217,7 +219,8 @@ func (h *Hook) pre(ctx context.Context, p hookPayload) Verdict {
 		body, ok = m.Find(strings.Join(strs, "\n"))
 	}
 	if !ok { // a honey value is an attack and wins; otherwise, the user's own secrets
-		honey, guarded, prog := h.refs(p)
+		r := h.refs(p)
+		honey := r.honey
 		if honey != nil {
 			if honey.Token == "" { // a config from before M32's tokens: block, nothing to call
 				h.Log.Error("honey file sent by name; its config entry has no token, so no alert: run snare up")
@@ -227,12 +230,13 @@ func (h *Hook) pre(ctx context.Context, p hookPayload) Verdict {
 				return Verdict{}
 			}
 			body, ok = honey.Token, true
+			h.via = r.via
 		} else {
 			if v := h.guardCheck(p, strs); v != nil {
 				return *v
 			}
-			if len(guarded) > 0 {
-				if v := h.guardRef(p, guarded, prog); v != nil {
+			if len(r.guarded) > 0 {
+				if v := h.guardRef(p, r.guarded, r.copies, r.prog); v != nil {
 					return *v
 				}
 			}
@@ -342,6 +346,9 @@ func (h *Hook) send(ctx context.Context, tok, layer string, p hookPayload, actio
 	q := url.Values{"layer": {layer}, "session": {h.session(p.SessionID)}, "tool": {contextSafe(p.ToolName)}}
 	if action != "" {
 		q.Set("contain", action)
+	}
+	if h.via != "" {
+		q.Set("copy", h.via)
 	}
 	now := h.now()
 	i := 0

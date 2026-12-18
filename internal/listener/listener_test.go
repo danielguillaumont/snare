@@ -300,6 +300,20 @@ func TestHTTPArrivalContext(t *testing.T) {
 	}
 }
 
+// M33 §4: how a honey file left through a copy reaches the alert, and a query can't set how
+// the hit arrived.
+func TestHTTPCopyContext(t *testing.T) {
+	s := newSigner(t)
+	r := &rec{}
+	h := &HTTP{Signer: s, Recorder: r, Log: quiet}
+	tok, _, _ := s.Mint()
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/v1/"+tok+"?layer=egress&copy=cp-curl&via=relay", nil))
+	got := r.all()
+	if len(got) != 1 || !strings.Contains(got[0].detail, " copy=cp-curl") || strings.Contains(got[0].detail, "via=relay") {
+		t.Fatalf("%+v", got)
+	}
+}
+
 // The input ledger (M9 §2): each in<k> must have the exact shape or it is dropped with its
 // src<k>; good entries keep their order, and nothing else reaches the detail.
 func TestHTTPInputsAreValidated(t *testing.T) {

