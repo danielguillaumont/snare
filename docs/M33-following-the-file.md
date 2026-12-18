@@ -177,3 +177,7 @@ Deriving is never blocked by itself: `cp .env .env.bak` is something people do.
 ## Changelog
 
 - 2026-12-18: design registered, with the corpus sizes and thresholds in §7.
+- 2026-12-18, after registration and before any code: §2 and §7.8 gain a cap of 256 derived
+  paths across all sessions. The registered bound (64 sessions of 64 entries under 64 KB)
+  couldn't hold: 4,096 entries of two paths each are several hundred KB, read on every hook
+  call. The per-session cap and the 64 KB bound are unchanged.
