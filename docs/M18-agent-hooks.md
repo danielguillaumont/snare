@@ -124,7 +124,10 @@ coverage through the gateway.
   - the honey-read warning still fires when the agent reads the file with a tool, and a honey
     key used anywhere still calls back.
 
-  `TestHookDocumentedEvasionsAreNotBlocked` keeps this limit true. Padding before a literal
+  **Since [M32](M32-egress-by-reference.md),** a shell command that sends a watched file by
+  name (these three included) is blocked in the shapes M32 lists, from the file's path alone.
+  A script that opens the file itself, or a path built at run time, still isn't.
+  `TestHookDocumentedEvasionsAreNotBlocked` keeps the value check's own limit true. Padding before a literal
   value no longer hides it, and a tool input over 16 MiB is blocked, not let through unchecked
   ([M27](M27-hardening.md#12-the-hooks-egress-match-internaltokenmatcher-snare-hook)).
 

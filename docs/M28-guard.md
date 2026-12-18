@@ -46,7 +46,9 @@ told about. This table is about design, not measured detection rates. M28 measur
   - a secret encoded before it appears (`base64`);
   - malware that never goes through the agent.
 
-  Those never show the value in a tool input. M28 says so where it is advertised.
+  Those never show the value in a tool input. M28 says so where it is advertised. Since
+  [M32](M32-egress-by-reference.md), the first one gets guard's answer when the command sends
+  a file guard read secrets from, by name.
 - **The hook config is readable by the user's other processes.** It holds a salt and truncated
   HMACs, so §4's entropy floor is what keeps an offline guess from recovering a secret.
 
