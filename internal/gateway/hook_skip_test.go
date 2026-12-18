@@ -69,9 +69,10 @@ func TestSkipLogIsBounded(t *testing.T) {
 	}
 }
 
-// The hook matches what a tool call contains, not what a command will read
-// (docs/M27-hardening.md §1.2). These stay unblocked; the test keeps the documented limit
-// true, and fails if the hook ever starts claiming more.
+// The value check matches what a tool call contains, not what a command will read
+// (docs/M27-hardening.md §1.2). With no watched files in the config (a config from before
+// M32), these stay unblocked. With the file watched, TestRefFlipsTheDocumentedEvasions shows
+// them blocked (docs/M32-egress-by-reference.md).
 func TestHookDocumentedEvasionsAreNotBlocked(t *testing.T) {
 	cfg, honey, _ := hookFixture(t)
 	for _, cmd := range []string{

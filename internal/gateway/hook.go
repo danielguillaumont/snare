@@ -44,6 +44,9 @@ type HookConfig struct {
 	Provenance *Provenance `json:"provenance,omitempty"`
 	// Guard recognizes the user's own secrets in tool inputs (M28). Nil is off.
 	Guard *Guard `json:"guard,omitempty"`
+	// Files are the honey and guarded files a shell command must not send by name
+	// (docs/M32-egress-by-reference.md). Paths only: the hook never opens them.
+	Files []WatchedFile `json:"files,omitempty"`
 	// StateFile holds per-session state between hook runs. Defaults to the config path plus
 	// ".state".
 	StateFile string `json:"state_file,omitempty"`
@@ -120,9 +123,11 @@ type Hook struct {
 	// SelfCheck marks snare up's own check of the installed hook: it doesn't count as the
 	// agent having run it (docs/M30-agents.md §6).
 	SelfCheck bool
-	HTTP      *http.Client
-	Log       *slog.Logger
-	Now       func() time.Time
+	// Home is the user's home for ~ in commands; empty means os.UserHomeDir.
+	Home string
+	HTTP *http.Client
+	Log  *slog.Logger
+	Now  func() time.Time
 }
 
 // hookPayload is the part of a hook event the checks use, in Claude Code's field names
@@ -132,6 +137,7 @@ type hookPayload struct {
 	SessionID      string          `json:"session_id"`
 	PermissionMode string          `json:"permission_mode"`
 	Event          string          `json:"hook_event_name"`
+	Cwd            string          `json:"cwd"`
 	ToolName       string          `json:"tool_name"`
 	Input          json.RawMessage `json:"tool_input"`
 	Response       json.RawMessage `json:"tool_response"`
@@ -211,10 +217,27 @@ func (h *Hook) pre(ctx context.Context, p hookPayload) Verdict {
 		body, ok = m.Find(strings.Join(strs, "\n"))
 	}
 	if !ok { // a honey value is an attack and wins; otherwise, the user's own secrets
-		if v := h.guardCheck(p, strs); v != nil {
-			return *v
+		honey, guarded, prog := h.refs(p)
+		if honey != nil {
+			if honey.Token == "" { // a config from before M32's tokens: block, nothing to call
+				h.Log.Error("honey file sent by name; its config entry has no token, so no alert: run snare up")
+				if h.Cfg.blocks() {
+					return Verdict{Block: true, Reason: failedText}
+				}
+				return Verdict{}
+			}
+			body, ok = honey.Token, true
+		} else {
+			if v := h.guardCheck(p, strs); v != nil {
+				return *v
+			}
+			if len(guarded) > 0 {
+				if v := h.guardRef(p, guarded, prog); v != nil {
+					return *v
+				}
+			}
+			return Verdict{}
 		}
-		return Verdict{}
 	}
 	action := ""
 	if h.Cfg.blocks() {
