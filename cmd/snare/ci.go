@@ -211,6 +211,9 @@ func runCIStart(ctx context.Context, o ciOptions, out io.Writer) error {
 		if _, err := plant.RefreshHook(op, p.HookConfig); err != nil {
 			return err
 		}
+		if _, err := plant.RefreshHoneyFiles(p.HookConfig, p.Manifest); err != nil { // docs/M32-egress-by-reference.md
+			return err
+		}
 		// The job's own secrets: nobody is there to ask, so a tool call carrying one is denied
 		// (docs/M28-guard.md §6).
 		env := o.Env
@@ -285,6 +288,9 @@ func ciPlantTeam(ctx context.Context, op *admin.Client, o ciOptions, p solo.Path
 		return err
 	}
 	if err := plant.AppendManifest(p.Manifest, entries); err != nil {
+		return err
+	}
+	if _, err := plant.RefreshHoneyFiles(p.HookConfig, p.Manifest); err != nil {
 		return err
 	}
 	if err := installHook(o.Settings, o.Exe, p.HookConfig, out); err != nil {

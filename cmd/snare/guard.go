@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -48,7 +49,7 @@ func guardCmd(args []string) error {
 		return errors.New("no hook config: run snare up, or pass -config")
 	}
 	if sub == "off" {
-		if err := plant.UpdateHook(path, func(c *gateway.HookConfig) error { c.Guard = nil; return nil }); err != nil {
+		if err := plant.UpdateHook(path, func(c *gateway.HookConfig) error { c.Guard = nil; plant.SetGuardFiles(c, nil); return nil }); err != nil {
 			return err
 		}
 		fmt.Println("guard off: the hook no longer checks for this machine's secrets")
@@ -134,7 +135,12 @@ func armGuard(hookConfig string, src guard.Sources, mode string, out io.Writer) 
 		return 0, err
 	}
 	g := &gateway.Guard{Mode: mode, Salt: salt, Entries: entries, ReadAt: time.Now().UTC()}
-	if err := plant.UpdateHook(hookConfig, func(c *gateway.HookConfig) error { c.Guard = g; return nil }); err != nil {
+	files := guardFiles(secrets, refused, src.Home)
+	if err := plant.UpdateHook(hookConfig, func(c *gateway.HookConfig) error {
+		c.Guard = g
+		plant.SetGuardFiles(c, files)
+		return nil
+	}); err != nil {
 		return 0, err
 	}
 	fmt.Fprintf(out, "guard       %d secret(s) on this machine; a tool call carrying one: %s (names: snare guard scan)\n", len(entries), mode)
@@ -172,6 +178,31 @@ func environ() map[string]string {
 		if k, v, ok := strings.Cut(kv, "="); ok && k != "" {
 			out[k] = v
 		}
+	}
+	return out
+}
+
+// guardFiles are the files guard fingerprinted a secret from: a command that sends one of
+// them by name gets guard's answer (docs/M32-egress-by-reference.md §2). Paths and names only.
+func guardFiles(secrets []guard.Secret, refused []guard.Entry, home string) []gateway.WatchedFile {
+	skip := map[string]bool{}
+	for _, r := range refused {
+		skip[r.Name] = true
+	}
+	seen := map[string]bool{}
+	var out []gateway.WatchedFile
+	for _, s := range secrets {
+		if s.Path == "" || skip[s.Name] || seen[s.Path] {
+			continue
+		}
+		seen[s.Path] = true
+		name := filepath.ToSlash(s.Path)
+		if home != "" {
+			if rel, err := filepath.Rel(home, s.Path); err == nil && !strings.HasPrefix(rel, "..") {
+				name = "~/" + filepath.ToSlash(rel)
+			}
+		}
+		out = append(out, gateway.WatchedFile{Path: s.Path, Kind: gateway.FileGuard, Name: name})
 	}
 	return out
 }

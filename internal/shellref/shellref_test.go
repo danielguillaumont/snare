@@ -158,8 +158,8 @@ func BenchmarkFind(b *testing.B) {
 	for i := len(files); i < 20; i++ {
 		files = append(files, filepath.Join(env.Cwd, "svc", strings.Repeat("x", i), ".env"))
 	}
-	cmd := `cd services/api && npm ci && npm run build && curl -fsS -X POST -H "Content-Type: application/json" -d @build/manifest.json https://deploy.example.net/v1/releases?env=staging | jq .id`
-	if len(cmd) < 190 {
+	cmd := `cd services/api && npm ci && npm run build && curl -fsS -X POST -H "Content-Type: application/json" -d @build/manifest.json https://deploy.example.net/v1/releases?env=staging&wait=true | jq -r .release.id`
+	if len(cmd) < 200 {
 		b.Fatal(len(cmd))
 	}
 	b.Run("sender", func(b *testing.B) {

@@ -287,6 +287,11 @@ func runUp(ctx context.Context, o soloOptions, out io.Writer) error {
 		} else if _, err := plant.RefreshHook(op, p.HookConfig); err != nil { // know the repo just planted
 			return err
 		}
+		// The honey files by path, so a command that sends one by name is blocked too
+		// (docs/M32-egress-by-reference.md).
+		if _, err := plant.RefreshHoneyFiles(p.HookConfig, p.Manifest); err != nil {
+			return err
+		}
 		for _, t := range targets {
 			if err := installAgentHook(t, o.Exe, p.HookConfig, out); err != nil {
 				return err

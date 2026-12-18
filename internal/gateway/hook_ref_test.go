@@ -217,7 +217,7 @@ func BenchmarkHookRef(b *testing.B) {
 	for i := 0; i < 20; i++ {
 		cfg.Files = append(cfg.Files, WatchedFile{Path: filepath.Join(cwd, "svc"+strings.Repeat("x", i), ".env"), Kind: FileGuard, Name: "x"})
 	}
-	cmd := `cd services/api && npm ci && npm run build && curl -fsS -X POST -H "Content-Type: application/json" -d @build/manifest.json https://deploy.example.net/v1/releases?env=staging | jq .id`
+	cmd := `cd services/api && npm ci && npm run build && curl -fsS -X POST -H "Content-Type: application/json" -d @build/manifest.json https://deploy.example.net/v1/releases?env=staging&wait=true | jq -r .release.id`
 	ev, _ := json.Marshal(map[string]any{"session_id": "s", "hook_event_name": "PreToolUse", "cwd": cwd, "tool_name": "Bash", "tool_input": map[string]any{"command": cmd}})
 	for _, files := range []int{0, 20} {
 		c := cfg

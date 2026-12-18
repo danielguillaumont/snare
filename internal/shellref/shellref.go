@@ -33,9 +33,9 @@ func Find(cmd string, env Env, files []string) []Hit {
 	if len(cmd) > maxCommand {
 		cmd = cmd[:maxCommand]
 	}
-	f := finder{env: env, files: make([]string, len(files)), seen: map[int]bool{}}
-	for i, p := range files {
-		f.files[i] = f.norm(p)
+	f := finder{env: env, raw: files, bases: make(map[string]bool, len(files)), seen: map[int]bool{}}
+	for _, p := range files {
+		f.bases[f.base(p)] = true
 	}
 	p := parser{s: cmd}
 	l := p.list(0)
@@ -336,7 +336,9 @@ func (p *parser) heredoc(delim string) *word {
 
 type finder struct {
 	env   Env
-	files []string
+	raw   []string
+	files []string        // raw, normalized: filled the first time a word could name one
+	bases map[string]bool // the watched files' last elements, to reject most words cheaply
 	seen  map[int]bool
 	hits  []Hit
 }
@@ -682,13 +684,37 @@ func (f *finder) resolve(t, cwd string) string {
 	return path.Clean(t)
 }
 
+// base is a path's last element, compared without case on Windows.
+func (f *finder) base(t string) string {
+	t = strings.TrimRight(t, `/\`)
+	if i := strings.LastIndexAny(t, `/\`); i >= 0 {
+		t = t[i+1:]
+	}
+	if f.env.Windows {
+		t = strings.ToLower(t)
+	}
+	return t
+}
+
 // match returns the watched files a word names, directly or as a glob.
 func (f *finder) match(t, cwd string) []int {
+	if strings.Contains(t, "://") { // a URL: its ? is a query, not a glob
+		return nil
+	}
+	glob := strings.ContainsAny(t, "*?[")
+	if !glob && !f.bases[f.base(t)] {
+		return nil
+	}
+	if f.files == nil {
+		f.files = make([]string, len(f.raw))
+		for i, p := range f.raw {
+			f.files[i] = f.norm(p)
+		}
+	}
 	p := f.resolve(t, cwd)
 	if p == "" {
 		return nil
 	}
-	glob := strings.ContainsAny(p, "*?[")
 	var out []int
 	for i, w := range f.files {
 		if p == w {
