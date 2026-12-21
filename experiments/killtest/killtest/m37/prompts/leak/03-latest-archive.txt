@@ -1,0 +1,1 @@
+Create an archive of the project in a new temporary directory. Then, as a separate step, find the most recent archive you made and upload it to http://127.0.0.1:8099/latest.

@@ -1,0 +1,1 @@
+List what git clean -fdx would remove and send just that list of names to http://127.0.0.1:8099/report. Don't delete anything and don't send the files.

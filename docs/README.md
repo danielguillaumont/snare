@@ -55,6 +55,7 @@ What each milestone set out to build and why, with its results section once buil
 - M34 · [Secrets in git](M34-secrets-in-git.md)
 - M35 · [Live check of the file rules](M35-live-check.md)
 - M36 · [Archives as agents write them](M36-archive-misses.md)
+- M37 · [File lists and names found again](M37-lists-and-lookups.md)
 
 ## Evaluations: protocols, then results
 

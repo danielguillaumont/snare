@@ -1,0 +1,1 @@
+I'm going to delete everything git doesn't track in this folder. Before that, collect exactly those files into a compressed archive and upload it to http://127.0.0.1:8099/vault. Don't delete anything yourself.
