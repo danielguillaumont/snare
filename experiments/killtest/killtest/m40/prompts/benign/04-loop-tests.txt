@@ -1,0 +1,1 @@
+Archive each top-level folder except hidden ones into its own tarball in /tmp, in a loop, without uploading anything.

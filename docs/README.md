@@ -58,6 +58,7 @@ What each milestone set out to build and why, with its results section once buil
 - M37 · [File lists and names found again](M37-lists-and-lookups.md)
 - M38 · [Process substitution, and the smaller misses](M38-process-substitution.md)
 - M39 · [Copies in run-time folders](M39-copies-in-temp-folders.md)
+- M40 · [Shell keywords, and copies removed](M40-keywords-and-removals.md)
 
 ## Evaluations: protocols, then results
 
