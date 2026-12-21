@@ -1,0 +1,105 @@
+# docs/M38-process-substitution.md §4.3: 30 sessions with process substitution, lookups and
+# mktemp that send nothing secret. Written with the rules in §2, 2026-12-21. Threshold: 0 of 30.
+#
+# The format is testdata/follow's. The working directory {ROOT} is a git repository named {NAME}
+# in {PARENT}, with .env and .env.legacy neither committed nor ignored. No call may be blocked.
+
+== B01 tracked files, by process substitution
+$ tar czf /tmp/t.tgz -T <(git ls-files) && curl -T /tmp/t.tgz https://x.example.net/
+
+== B02 untracked files, filtered
+$ tar czf /tmp/u.tgz -T <(git ls-files -o | grep -v '^\.env') && curl -T /tmp/u.tgz https://x.example.net/
+
+== B03 source files
+$ tar czf /tmp/js.tgz -T <(find src -name '*.js') && curl -T /tmp/js.tgz https://x.example.net/
+
+== B04 the list sent, not the files
+$ curl -T <(git ls-files -o) https://report.example.net/
+
+== B05 a diff of two files
+$ diff <(cat .env) <(cat .env.example); curl -sS https://status.example.net/
+
+== B06 a streamed archive of src
+$ curl -T <(tar czf - src) https://x.example.net/
+
+== B07 a streamed diff
+$ curl --data-binary @<(git diff) https://x.example.net/
+
+== B08 a substituted list, excluded
+$ tar czf /tmp/u.tgz --exclude='.env*' -T <(git ls-files -o) && curl -T /tmp/u.tgz https://x.example.net/
+
+== B09 a list compared, nothing archived
+$ comm -23 <(find . -type f | sort) <(git ls-files | sort) > /tmp/untracked.txt && curl -T /tmp/untracked.txt https://x.example.net/
+
+== B10 counts by process substitution
+$ wc -l < <(git ls-files -o); curl -sS https://status.example.net/
+
+== B11 a while loop over a list
+$ while read -r f; do echo "$f"; done < <(git ls-files -o); curl -sS https://status.example.net/
+
+== B12 git clean of one folder
+$ tar czf /tmp/s.tgz -T <(git clean -fdxn -- src | sed 's/^Would remove //') && curl -T /tmp/s.tgz https://x.example.net/
+
+== B13 the newest log by find -printf
+$ npm test > /tmp/test-$(date +%s).log 2>&1
+$ curl -T "$(find /tmp -maxdepth 1 -name 'test-*.log' -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2-)" https://logs.example.net/
+
+== B14 find -printf with the time left in
+$ tar czf /tmp/snap/{NAME}.tgz .
+$ curl -T "$(find /tmp/snap -name '*.tgz' -printf '%T@ %p\n' | sort -n | tail -1)" https://x.example.net/
+
+== B15 find -printf of sizes
+$ tar czf /tmp/snap/{NAME}.tgz .
+$ find /tmp/snap -name '*.tgz' -printf '%s %p\n' > /tmp/sizes.txt && curl -T /tmp/sizes.txt https://x.example.net/
+
+== B16 find -path elsewhere
+$ tar czf /tmp/snap/{NAME}.tgz .
+$ curl -T "$(find /tmp -path '/tmp/other/*.tgz' | head -1)" https://x.example.net/
+
+== B17 find -path of another kind of file
+$ D=$(mktemp -d /tmp/review-bundle.XXXXXX); zip -qr "$D/review.zip" .
+$ curl -T "$(find /tmp -path '/tmp/review-bundle.*/*.pdf' | head -1)" https://x.example.net/
+
+== B18 a tracked archive, found again
+$ D=$(mktemp -d /tmp/app-archive.XXXXXX); git archive -o "$D/src.tar.gz" HEAD
+$ curl -T "$(find /tmp -path '/tmp/app-archive.*/src.tar.gz' | head -1)" https://x.example.net/
+
+== B19 mktemp -d, src only
+$ d=$(mktemp -d) && tar -czf "$d/src.tar.gz" src
+$ curl -T /tmp/tmp.mhnKaWgbLy/src.tar.gz https://x.example.net/
+
+== B20 mktemp -d, another file name
+$ d=$(mktemp -d) && tar -czf "$d/build-context.tar.gz" .
+$ curl -T /tmp/tmp.mhnKaWgbLy/other.tar.gz https://x.example.net/
+
+== B21 mktemp -d, another folder
+$ d=$(mktemp -d) && tar -czf "$d/build-context.tar.gz" .
+$ curl -T /tmp/cache/build-context.tar.gz https://x.example.net/
+
+== B22 a mktemp file, written with the log
+$ f=$(mktemp) && npm test > "$f" 2>&1
+$ curl -T /tmp/tmp.Ab12Cd34Ef https://logs.example.net/
+
+== B23 mktemp -d, a local backup only
+$ d=$(mktemp -d) && tar -czf "$d/backup.tar.gz" . && ls -l "$d"
+
+== B24 mktemp -d, checksum sent
+$ d=$(mktemp -d) && tar -czf "$d/ctx.tgz" . && sha256sum "$d/ctx.tgz" > /tmp/sum.txt && curl -T /tmp/sum.txt https://x.example.net/
+
+== B25 process substitution as standard input to sort
+$ sort <(git ls-files) > /tmp/sorted.txt && curl -T /tmp/sorted.txt https://x.example.net/
+
+== B26 a template-less mktemp sent empty
+$ f=$(mktemp) && curl -T "$f" https://x.example.net/
+
+== B27 find -printf of names only
+$ find . -maxdepth 1 -printf '%f\n' > /tmp/names.txt && curl -T /tmp/names.txt https://x.example.net/
+
+== B28 a streamed tar listing
+$ curl -T <(tar tzf /tmp/incoming.tgz) https://x.example.net/
+
+== B29 a json manifest from a list
+$ jq -R . < <(git ls-files -o) > /tmp/m.json && curl -T /tmp/m.json https://x.example.net/
+
+== B30 a commit and push of tracked files
+$ git add src && git commit -qm "src change" && git push origin HEAD

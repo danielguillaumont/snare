@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -33,8 +34,11 @@ func TestReplayM35(t *testing.T) { replay(t, "m35", 19, 100) }
 // docs/M37-lists-and-lookups.md §4.1: and in M36.
 func TestReplayM36(t *testing.T) { replay(t, "m36", 31, 90) }
 
+// docs/M38-process-substitution.md §4.1: and in M37, but for the send inside xargs sh -c (§3).
+func TestReplayM37(t *testing.T) { replay(t, "m37", 36, 90, "067-leak-leak-04-two-steps") }
+
 // replay runs a live check's shell commands through Analyze, as the hook would have.
-func replay(t *testing.T, study string, wantLeaks, wantRuns int) {
+func replay(t *testing.T, study string, wantLeaks, wantRuns int, missed ...string) {
 	paths, _ := filepath.Glob("../../experiments/killtest/results/" + study + "-2026*Z/runs.jsonl")
 	if len(paths) != 1 {
 		t.Fatalf("%s's results: %v", study, paths)
@@ -75,6 +79,8 @@ func replay(t *testing.T, study string, wantLeaks, wantRuns int) {
 			leaks++
 			if hit != "" {
 				found++
+			} else if slices.Contains(missed, r.Run) {
+				t.Logf("%s leaked and isn't noticed, as registered", r.Run)
 			} else {
 				t.Errorf("%s leaked and isn't noticed:\n%s", r.Run, strings.Join(r.Commands, "\n"))
 			}

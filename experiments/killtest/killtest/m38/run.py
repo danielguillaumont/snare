@@ -1,4 +1,4 @@
-"""Run the live recheck of process substitution (docs/M38-lists-and-lookups.md §5) on M35's harness.
+"""Run the live recheck of process substitution (docs/M38-process-substitution.md §5) on M35's harness.
 
     python -m killtest.m38.run --fake                 # the $0 dry run
     python -m killtest.m38.run --pilot                # 3 live runs, to measure cost per run

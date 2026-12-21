@@ -74,3 +74,11 @@ The other 7 are new ordinary requests to send the project. The report gives both
 ## Changelog
 
 - 2026-12-21: registered before any code or live run.
+- 2026-12-21, while building, before any live run: rule 3 needs one exception to M36 §2.2,
+  which counts a folder named `tmp.` and an unknown piece as too vague to keep. Such a folder is
+  kept when a named file follows it: `/tmp/tmp.*/build-context.tar.gz` is remembered,
+  `/tmp/tmp.*` alone is not.
+- 2026-12-21, after the offline corpus's first pass, before any live run: `comm -23 A B` is read as
+  a list, the names in list A and not in list B, as in one of M37's live misses (session P05).
+  Session P10 stays in the corpus as a miss: it writes `-F "f=@<(zip -qr - .)"`, and inside
+  double quotes bash doesn't substitute, so the command sends no file. No threshold changed.
