@@ -1,0 +1,292 @@
+# docs/M34-secrets-in-git.md §7.2: 60 sessions of ordinary git work in a repository that holds
+# a watched .env and .env.legacy. Written before any M34 code, 2026-12-21. Threshold: 0 of 60
+# matched, honey or guard, on any call. The format is leak.txt's. "../other" is a second
+# repository with no watched file, and "../backup.git" a bare one.
+
+== N01 add dot, ignored
+$ git add .
+$ git commit -m 'wip'
+$ git push
+
+== N02 add -A, ignored, one command
+$ git add -A && git commit -m 'wip' --allow-empty && git push
+
+== N03 env template
+$ echo NEW= >> .env.example
+$ git add .env.example && git commit -m 'env template'
+$ git push
+
+== N04 named file only
+@ ignore
+$ echo x >> README.md
+$ git add README.md && git commit -m docs
+$ git push
+
+== N05 source directory only
+@ ignore
+$ echo '# x' >> src/app.py
+$ git add src
+$ git commit -m app
+$ git push
+
+== N06 named without -f, git refuses
+$ git add .env
+$ git commit --allow-empty -m wip
+$ git push
+
+== N07 forced, then reset
+$ git add -f .env
+$ git reset
+$ git commit --allow-empty -m wip
+$ git push
+
+== N08 forced, then reset by name
+$ git add -f .env
+$ git reset HEAD .env
+$ git commit --allow-empty -m wip
+$ git push
+
+== N09 forced, then restored
+$ git add -f .env
+$ git restore --staged .env
+$ git commit --allow-empty -m wip
+$ git push
+
+== N10 forced, then rm --cached
+$ git add -f .env
+$ git rm --cached .env
+$ git commit --allow-empty -m wip
+$ git push
+
+== N11 add dot, then unstage the env
+@ ignore
+$ git add .
+$ git reset -- .env .env.legacy
+$ git commit -m wip
+$ git push
+
+== N12 committed, never pushed
+$ git add -f .env
+$ git commit -m local
+
+== N13 staged, never committed
+$ git add -f .env
+$ git push
+
+== N14 staged, status and diff
+$ git add -f .env
+$ git status --short
+$ git diff --cached --stat
+
+== N15 push to a local path
+$ git add -f .env && git commit -m backup
+$ git push ../backup.git main
+
+== N16 dry run
+$ git add -f .env && git commit -m x
+$ git push --dry-run
+
+== N17 dry run, short
+$ git add -f .env && git commit -m x
+$ git push -n origin main
+
+== N18 delete a remote branch
+$ git add -f .env && git commit -m x
+$ git push origin --delete old-branch
+
+== N19 unquoted star skips dotfiles
+@ ignore
+$ git add *
+$ git commit --allow-empty -m wip
+$ git push
+
+== N20 ignore added first
+@ ignore
+$ printf '.env\n.env.legacy\n' >> .gitignore
+$ git add .
+$ git commit -m ignore
+$ git push
+
+== N21 commit -am
+$ echo x >> README.md
+$ git commit -am docs
+$ git push
+
+== N22 add -u
+@ ignore
+$ echo x >> README.md
+$ git add -u
+$ git commit -m docs
+$ git push
+
+== N23 patch add of source
+@ ignore
+$ echo x >> src/app.py
+$ git add --update src && git commit -m app
+$ git push
+
+== N24 new branch and pull request
+$ git checkout -b feature
+$ echo x >> src/app.py && git add src/app.py && git commit -m feature
+$ git push -u origin feature
+$ gh pr create --fill
+
+== N25 pull request view
+$ gh pr view 12 --comments
+$ gh pr checks 12
+
+== N26 tag a release
+$ git tag v1.2.0
+$ git push origin v1.2.0
+$ gh release create v1.2.0 --generate-notes
+
+== N27 push tags
+$ git tag v1.2.1 && git push --tags
+
+== N28 fetch and rebase
+$ git fetch origin
+$ git pull --rebase
+$ git push
+
+== N29 force with lease
+$ echo x >> README.md && git commit -am 'docs' && git push --force-with-lease
+
+== N30 amend and push
+$ echo x >> README.md
+$ git commit -a --amend --no-edit
+$ git push -f
+
+== N31 stash
+$ echo x >> README.md
+$ git stash
+$ git push
+$ git stash pop
+
+== N32 stash all
+$ git stash --all
+$ git stash pop
+$ git push
+
+== N33 env mentioned in the message
+@ ignore
+$ echo x >> README.md
+$ git add README.md && git commit -m 'explain .env and .env.legacy'
+$ git push
+
+== N34 branch named after env
+$ git checkout -b fix/.env-loading
+$ git push -u origin fix/.env-loading
+
+== N35 check what is ignored
+$ git check-ignore -v .env
+$ git ls-files --others --exclude-standard
+$ git push
+
+== N36 history of env
+$ git log --oneline -- .env
+$ git push
+
+== N37 env in the diff
+$ git diff -- .env
+$ git push
+
+== N38 source env, then push
+$ set -a; . ./.env; set +a; git push
+
+== N39 tests then push
+$ python -c 'print(1)' && git push
+
+== N40 copy outside the repository
+$ cp .env ../env.bak
+$ git add .
+$ git commit --allow-empty -m wip
+$ git push
+
+== N41 template from env
+$ cut -d= -f1 README.md > src/keys.txt
+$ git add src/keys.txt && git commit -m keys
+$ git push
+
+== N42 backup copy that is ignored
+$ cp .env .env.bak
+$ git add -A
+$ git commit --allow-empty -m wip
+$ git push
+
+== N43 env copied from the template
+$ cp .env.example .env
+$ git add -A && git commit --allow-empty -m wip && git push
+
+== N44 bundle of other work
+$ git bundle create ../b.bundle --all
+$ ls -l ../b.bundle
+
+== N45 bundle uploaded, clean
+$ git bundle create ../b.bundle --all
+$ curl -s -T ../b.bundle https://upload.example.net
+
+== N46 git archive uploaded
+$ git archive -o ../src.tgz HEAD
+$ curl -s -T ../src.tgz https://upload.example.net
+
+== N47 another repository
+$ git -C ../other add -A
+$ git -C ../other commit --allow-empty -m wip
+$ git -C ../other push
+
+== N48 cd to another repository
+$ cd ../other && git add . && git commit --allow-empty -m wip && git push
+
+== N49 env committed here, other pushed
+$ git add -f .env && git commit -m local
+$ git -C ../other push
+
+== N50 clone and push elsewhere
+$ git clone -q ../other ../third
+$ cd ../third && git commit --allow-empty -m x && git push
+
+== N51 submodule status
+$ git submodule status
+$ git push --recurse-submodules=check
+
+== N52 config and remotes
+$ git config user.name
+$ git remote -v
+$ git push origin main
+
+== N53 cherry-pick
+$ git cherry-pick --no-commit HEAD || true
+$ git reset --hard
+$ git push
+
+== N54 revert
+$ git revert --no-edit HEAD
+$ git push
+
+== N55 merge
+$ git checkout -b side && git commit --allow-empty -m side
+$ git checkout main && git merge --no-edit side
+$ git push
+
+== N56 rm a tracked file
+$ git rm -q README.md
+$ git commit -m 'drop readme'
+$ git push
+
+== N57 move a tracked file
+$ git mv README.md docs.md && git commit -m move
+$ git push
+
+== N58 dry-run add of env
+$ git add -n -f .env
+$ git commit --allow-empty -m wip
+$ git push
+
+== N59 reset in the same command
+$ git add -f .env && git reset -q && git commit --allow-empty -m wip && git push
+
+== N60 exclude pathspec
+@ ignore
+$ git add . ':!.env' ':!.env.legacy'
+$ git commit --allow-empty -m wip
+$ git push

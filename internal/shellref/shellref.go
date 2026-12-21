@@ -14,6 +14,7 @@ type Env struct {
 	Cwd     string // the working directory; relative names resolve against it
 	Home    string // ~, $HOME and %USERPROFILE% expand to it
 	Windows bool   // paths compare without case, and C:\ is absolute
+	Git     Git    // answers about repositories; nil turns the git rules off (M34)
 }
 
 // Hit is one watched file a command sends, and the program that sends it.
@@ -21,6 +22,7 @@ type Hit struct {
 	File    int // index into the files passed to Find or Analyze
 	Program string
 	Via     string // set when the command sent a copy it made itself: the program that made it
+	Path    string // that copy
 }
 
 // maxCommand bounds the text parsed. Longer commands are checked on their first part only.
@@ -52,7 +54,7 @@ func Analyze(cmd string, env Env, files []File) Result {
 	p := parser{s: cmd}
 	l := p.list(0)
 	f.walk(l, env.Cwd)
-	return Result{Hits: f.hits, Derived: f.derived}
+	return Result{Hits: f.hits, Derived: f.derived, Dropped: f.dropped}
 }
 
 // MightSend is a cheap test that lets commands with no sender skip parsing (§7.6).
@@ -380,6 +382,8 @@ type finder struct {
 	seen    map[int]bool
 	hits    []Hit
 	derived []Derived
+	inputs  int   // files[:inputs] were passed in; the rest this command made
+	dropped []int // inputs that are no longer there (M34 §2)
 }
 
 func (f *finder) walk(l list, cwd string) string {
@@ -409,6 +413,9 @@ func (f *finder) walk(l list, cwd string) string {
 				continue
 			}
 			f.derive(prog, args, st, pl[:i], cwd)
+			if prog == "git" || prog == "gh" {
+				f.git(prog, args, cwd)
+			}
 			for _, k := range f.runs(raw, prog, args, cwd) {
 				f.hit(k, prog, true)
 			}

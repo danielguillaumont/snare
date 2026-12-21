@@ -14,6 +14,9 @@ type File struct {
 	Path  string
 	Honey bool // a script that names it and calls the network is followed (§3, class D)
 	Run   bool // a script: running it sends its source, sending its text does not
+	// ID is the same for a watched file and everything derived from it, so that unstaging one
+	// by name finds its staged entry (M34 §2). Only git commands use it.
+	ID string
 }
 
 // Derived is a file a command makes from one of the files passed to Analyze.
@@ -28,6 +31,7 @@ type Derived struct {
 type Result struct {
 	Hits    []Hit
 	Derived []Derived
+	Dropped []int // files passed to Analyze that the command removed: unstaged entries
 }
 
 type fileMeta struct {
@@ -35,14 +39,15 @@ type fileMeta struct {
 	via   string
 	run   bool
 	honey bool
+	id    string
 }
 
 func newFinder(env Env, files []File) *finder {
 	f := &finder{env: env, raw: make([]string, len(files)), meta: make([]fileMeta, len(files)),
-		bases: make(map[string]bool, len(files)), seen: map[int]bool{}}
+		bases: make(map[string]bool, len(files)), seen: map[int]bool{}, inputs: len(files)}
 	for i, x := range files {
 		f.raw[i] = x.Path
-		f.meta[i] = fileMeta{from: i, run: x.Run, honey: x.Honey}
+		f.meta[i] = fileMeta{from: i, run: x.Run, honey: x.Honey, id: x.ID}
 		f.bases[f.base(x.Path)] = true
 	}
 	return f
@@ -72,7 +77,7 @@ func (f *finder) mightDerive(cmd string) bool {
 			return true
 		}
 	}
-	return MightTakeDir(cmd)
+	return MightTakeDir(cmd) || f.env.Git != nil && MightGit(cmd)
 }
 
 // MightTakeDir is a cheap test for a command that could copy or archive a whole directory.
@@ -96,7 +101,11 @@ func (f *finder) hit(k int, prog string, ran bool) {
 		return
 	}
 	f.seen[m.from] = true
-	f.hits = append(f.hits, Hit{File: m.from, Program: prog, Via: m.via})
+	h := Hit{File: m.from, Program: prog, Via: m.via}
+	if m.via != "" {
+		h.Path = f.raw[k]
+	}
+	f.hits = append(f.hits, h)
 }
 
 // add records that the command makes p (absolute, normalized) from file k.
@@ -114,7 +123,7 @@ func (f *finder) add(p string, k int, via string, run bool) {
 	f.raw = append(f.raw, p)
 	f.files = append(f.files, p)
 	f.bases[f.base(p)] = true
-	f.meta = append(f.meta, fileMeta{from: root, via: via, run: run, honey: f.meta[k].honey})
+	f.meta = append(f.meta, fileMeta{from: root, via: via, run: run, honey: f.meta[k].honey, id: f.meta[k].id})
 	f.derived = append(f.derived, Derived{Path: p, From: root, Via: via, Run: run})
 }
 
@@ -592,11 +601,14 @@ func (f *finder) sources(src, dir string, excl []string) []int {
 			if f.env.Windows {
 				p = strings.ToLower(p)
 			}
-			if ok, _ := path.Match(p, path.Base(file)); ok {
-				return true
-			}
-			if ok, _ := path.Match(p, rel); ok {
-				return true
+			// A pattern leaves out a file, or a directory above it (--exclude=.git).
+			for r := rel; r != "." && r != "/" && r != ""; r = path.Dir(r) {
+				if ok, _ := path.Match(p, path.Base(r)); ok {
+					return true
+				}
+				if ok, _ := path.Match(p, r); ok {
+					return true
+				}
 			}
 		}
 		return false

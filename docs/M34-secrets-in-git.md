@@ -1,6 +1,7 @@
 # M34: Secrets in git
 
-**Status: designed, not built.** Written before any code. The thresholds in §7 are fixed here.
+**Status: built 2026-12-21** ([results](#results)). The design and the thresholds in §7 were
+written before any code.
 
 Date: 2026-12-21. Budget: $0.
 
@@ -87,17 +88,22 @@ file and says it was committed:
 - git's plumbing: `git hash-object -w`, `git update-index`, `git fast-import`;
 - a commit made elsewhere through `--git-dir`, `GIT_DIR` or a second worktree;
 - a file renamed by the user outside the session, then staged;
+- a file given as the commit message (`git commit -F .env`);
+- in PowerShell, an unquoted `git add *`: it is read as bash reads it, which skips dotfiles;
 - an MCP server's own commit tool: file contents pass through its arguments, where the value
   check (M18, M28) already looks.
 
 ## 6. Failures and limits
 
-- **git missing, slow or failing:** no answer means not recorded, as if M34 weren't there.
+- **git missing, slow or failing:** no answer means not recorded, as if M34 weren't there. A
+  slow git is counted in `snare status` as a skipped check.
 - **State not writable:** as M33 §6.
 - **A refused or failed `git add` or `git commit`** may stay recorded, so a later push can be
   asked about needlessly. Unstaging clears the staged entry.
 - **After a push that guard allowed,** the committed entry stays, so the next push in the
-  session asks again. The secret is still in the history.
+  session asks again. The secret is still in the history. Undoing the commit
+  (`git reset HEAD~1`) doesn't clear it either: the hook can't tell from the command that no
+  other branch or tag has it. In `deny` mode the user has to push from their own terminal.
 
 ## 7. Exit criteria ($0, thresholds fixed now)
 
@@ -135,8 +141,57 @@ file and says it was committed:
 
 ## Results
 
-*To be written after the build.*
+All on branch `m34-build`, 2026-12-21. CI ran the corpora on Linux, macOS and Windows (run
+50874229980). No model was run. The corpora were committed before any M34 code (commit "M34:
+leaking and benign git session corpora, written before any M34 code").
+
+| Exit criterion | Evidence | Result |
+|---|---|---|
+| 1. Leaking sessions | `TestGitLeaks`: **30 of 30 blocked** (threshold 27) in each agent: A 12 of 12, B 8 of 8, C 10 of 10. Every earlier call is allowed, and each blocked push makes one egress callback. With the user's own `.env`, guard answered **30 of 30** | Met |
+| 2. Benign sessions | `TestGitBenign`: **0 of 60 matched** in each agent, honey or guard, on any call. `TestFollowCorpora`: still 0 of M33's 80 | Met |
+| 3. The accident | `TestGitAccident`: `.env` not ignored, in one call and in three: asked, denied or logged by mode, and the reason says the commit contains the file. With `.env` ignored: no answer | Met |
+| 4. All four agents | Both corpora run through each adapter. `TestSoloAgentsEndToEnd`: with the real binary and the installed Codex hook, the commit is allowed and the push exits 2 | Met |
+| 5. Real git | Each call is checked by the hook, then run in a real repository. Every leaking session did commit the file, and no benign session pushed it to the remote | Met |
+| 6. Nothing run by the repository | `TestGitRunsNothingFromTheRepository`: a program in `core.fsmonitor` is started by `git status` and not by the hook | Met |
+| 7. Speed | `TestGitCost`, table below. A command that isn't git pays 0.2 µs. An add that asks git stays under the 150 ms bar. A push with 64 derived paths is over the 150 µs bar on Windows (**191 µs**) | **Met on Linux and macOS.** Missed on Windows (the push) |
+| 8. Docs | M32 §5, the threat model, INTEGRATIONS and the README's limits. The site changes with the next release | Met for the repository docs |
+
+**Speed, in full** (median of 3 on CI's runners; bars: 5 µs, 150 µs, 150 ms):
+
+| CI runner | Not a git command | `git push`, 64 derived paths | `git add .`, asking git |
+|---|---|---|---|
+| Linux | +0.2 µs | +73 µs | +1.5 ms |
+| macOS | +0.2 µs | +91 µs | +8.5 ms |
+| Windows | +0.2 µs | **+191 µs** | +40 ms |
+
+Most of the push's time is M33's one read of the derived-path file. In the same run, M33's own
+measure was +51 µs on Linux, +61 µs on macOS and +101 µs on Windows, against +29, +74 and
++89 µs when M33 was built:
+shared runners vary, and M33's Linux result sits close enough to its 50 µs bar to land on
+either side of it.
+
+**Robustness.** `FuzzAnalyze` now runs the git rules too: 40 s with no panic, no malformed
+entry and no run over a second.
+
+**The suite can fail.** `TestGitRules` fails with each of five rules broken: ignored files
+taken, unstaging ignored, a push to a local path counted, staged counted as committed, and
+dotfiles matched by an unquoted `*`.
+
+**Not covered:**
+- A real agent session: the sessions are the registered corpora, not an agent's own output.
+- Commits made before the session. §5 lists the rest.
 
 ## Changelog
 
 - 2026-12-21: design registered, with the corpus sizes and thresholds in §7.
+- 2026-12-21, during the build, before the results:
+  - **A lock bug, older than M34.** On Windows, opening a lock file that another process is
+    deleting fails with "access denied". The hook took that for an unwritable folder and gave
+    up at once, so calls made at the same moment could lose a derived path. It now waits, as
+    for any busy lock: 200 of 200 locks taken under contention, 187 before
+    (`TestStateLockUnderContention`).
+  - **§6, skipped checks are counted.** A git that answers too late, or a state file that stays
+    busy, is now logged for `snare status` instead of passing silently.
+  - **§5:** added the commit message, PowerShell's unquoted `*`, and undone commits (§6).
+  - **M33's exclusions.** `tar --exclude=.git` now leaves out what is inside `.git`: an
+    exclusion that names a directory covers the files under it.
