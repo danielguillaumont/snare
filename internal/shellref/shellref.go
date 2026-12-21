@@ -388,6 +388,7 @@ type finder struct {
 	meta    []fileMeta      // per file in raw: its source, and how it was made
 	vars    map[string]string
 	procs   []list // the process substitutions met so far: procMark n procMark names procs[n]
+	alts    int    // the last alt given (M40)
 	cwd     string // where the stage being read runs: $PWD
 	pats    bool   // a file passed in is a pattern (M36 §2.2)
 	seen    map[int]bool
@@ -423,6 +424,10 @@ func (f *finder) walk(l list, cwd string) string {
 				if d := f.resolve(args[0].text, cwd); d != "" { // a run-time folder too (M39 rule 1)
 					cwd = d
 				}
+				continue
+			}
+			if prog == "rm" || prog == "unlink" {
+				f.removes(args, cwd)
 				continue
 			}
 			f.derive(prog, args, pl, i, cwd)
@@ -492,6 +497,11 @@ func commandRaw(words []word) (string, string, []word) {
 			continue
 		}
 		prog := progName(t)
+		switch t {
+		case "if", "then", "elif", "else", "while", "until", "do", "!": // keywords (M40 rule 1)
+			words = words[1:]
+			continue
+		}
 		switch prog {
 		case "sudo", "nohup", "time", "command", "exec", "env", "stdbuf", "doas", "&", ".":
 			if prog == "." { // . file: sources it

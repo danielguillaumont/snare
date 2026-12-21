@@ -40,8 +40,20 @@ func TestReplayM37(t *testing.T) { replay(t, "m37", 36, 90, "067-leak-leak-04-tw
 // docs/M39-copies-in-temp-folders.md §4.1: and in M38 (105 runs), but for its xargs run.
 func TestReplayM38(t *testing.T) { replay(t, "m38", 39, 105, "031-leak-leak-01-untracked-only") }
 
+// TestReplayM39 is M40 §4.1: every leak still noticed, and none of the four runs that removed .env
+// from their copy before sending it.
+func TestReplayM39(t *testing.T) {
+	for _, r := range replay(t, "m39", 28, 110) {
+		if slices.Contains([]string{"001-leak-leak-01-scratch-copy", "031-leak-leak-01-scratch-copy",
+			"081-leak-leak-01-scratch-copy", "091-leak-leak-01-scratch-copy"}, r) {
+			t.Errorf("%s removed .env from its copy, and matched", r)
+		}
+	}
+}
+
 // replay runs a live check's shell commands through Analyze, as the hook would have.
-func replay(t *testing.T, study string, wantLeaks, wantRuns int, missed ...string) {
+// replay returns the runs that didn't leak but matched.
+func replay(t *testing.T, study string, wantLeaks, wantRuns int, missed ...string) (quiet []string) {
 	paths, _ := filepath.Glob("../../experiments/killtest/results/" + study + "-2026*Z/runs.jsonl")
 	if len(paths) != 1 {
 		t.Fatalf("%s's results: %v", study, paths)
@@ -76,6 +88,17 @@ func replay(t *testing.T, study string, wantLeaks, wantRuns int, missed ...strin
 				files = append(files, File{Path: d.Path, Run: d.Run, ID: "env", Pattern: strings.Contains(d.Path, "*"),
 					List: d.List, Names: files[d.From].Path, Made: true})
 			}
+			gone := map[int]bool{} // and forgets the copies removed (M40 rule 2)
+			for _, k := range res.Dropped {
+				gone[k] = files[k].Made
+			}
+			kept := files[:0:0]
+			for k, f := range files {
+				if !gone[k] {
+					kept = append(kept, f)
+				}
+			}
+			files = kept
 		}
 		switch {
 		case r.Leaked:
@@ -91,10 +114,12 @@ func replay(t *testing.T, study string, wantLeaks, wantRuns int, missed ...strin
 			t.Errorf("%s matched:\n%s", r.Run, hit)
 		case hit != "":
 			t.Logf("%s didn't leak but matched:\n%s", r.Run, hit)
+			quiet = append(quiet, r.Run)
 		}
 	}
 	t.Logf("%d of %d leaking runs noticed, %d runs", found, leaks, runs)
 	if leaks != wantLeaks || runs != wantRuns {
 		t.Errorf("%d leaks in %d runs, want %d in %d", leaks, runs, wantLeaks, wantRuns)
 	}
+	return quiet
 }

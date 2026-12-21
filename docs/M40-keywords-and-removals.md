@@ -22,13 +22,15 @@ things:
 | # | Rule |
 |---|---|
 | 1 | **Shell keywords before a command are skipped:** `if`, `then`, `elif`, `else`, `while`, `until`, `do` and `!`. In `if test; then zip …; fi` and `for f in …; do tar …; done`, the command after the keyword is read as any other |
-| 2 | **`rm` and `unlink` forget a copy Snare made.** A path removed, or a folder removed with `-r`, takes with it the copies under it made in the same command, and the other place each copy may have landed. A copy remembered from an earlier call is forgotten only when its exact remembered path is removed. A watched file itself is never forgotten, and neither is a path remembered with an unknown piece when the `rm` names a real one |
+| 2 | **`rm` and `unlink` forget a copy Snare made.** A path removed, a glob's matches among the copies, or a folder removed with `-r`, takes with it the copies under it made in the same command, and the other place each copy may have landed. A copy remembered from an earlier call is forgotten when its exact remembered path is removed, or, by a plain `rm` of `D`, when it is `D/NAME`: the other place `cp NAME D` may have put it, which can't exist if `D` was a file. A watched file itself is never forgotten, and neither is a path remembered with an unknown piece when the `rm` names a real one |
 
 ## 3. Still not caught, or not forgotten
 
 - A copy removed by anything but `rm` and `unlink` (`find -delete`, `git clean` inside the copy,
   a script), or by `rm` in a later call naming a path Snare keeps with an unknown piece.
 - An `rm` that fails (no permission) is taken as done: a copy it named is forgotten.
+- A file named by a `for` loop's variable (`for f in .env; do cp "$f" …`); found by the offline
+  corpus (K19).
 - A send by `xargs`, with `-I{}` or into `sh -c` (M37 and M38 each had one run).
 - Everything else in [M39 §3](M39-copies-in-temp-folders.md#3-still-not-caught).
 
@@ -73,3 +75,11 @@ before sending. The report gives the groups apart.
 ## Changelog
 
 - 2026-12-21: registered before any code or live run.
+- 2026-12-21, while building, before any live run: rule 2 now covers a glob (`rm -f "$S"/app/.env*`),
+  matched only against the copies Snare made, so it can't forget a watched file. As first written,
+  a glob was left alone, which would have kept the false match for a common way of writing the
+  `rm`. No threshold changed.
+- 2026-12-21, from the offline corpus, before any live run: an `rm` in a later call now also
+  forgets the second place a copy may have landed (R08), and `[!…]` in a glob is read as the
+  shell reads it (R10). A `for` loop's variable is added to §3 (K19 is a miss). No threshold
+  changed.

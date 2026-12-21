@@ -392,13 +392,14 @@ func mightRun(cmd string) bool {
 	return false
 }
 
-// mightMake is a cheap test for a command that could copy, archive or redirect a file.
+// mightMake is a cheap test for a command that could copy, archive or redirect a file, or remove
+// a copy (M40 rule 2).
 func mightMake(cmd string) bool {
 	if strings.ContainsAny(cmd, ">") {
 		return true
 	}
 	c := strings.ToLower(cmd)
-	for _, k := range []string{"cp ", "mv ", "copy", "move", "install ", "ln ", "ditto", "rsync", "rename",
+	for _, k := range []string{"rm ", "unlink ", "cp ", "mv ", "copy", "move", "install ", "ln ", "ditto", "rsync", "rename",
 		"tar ", "zip", "7z", "gzip", "bzip2", "xz ", "zstd", "base64", "base32", "xxd", "openssl", "gpg", "tee", "set-content", "out-file", "add-content"} {
 		if strings.Contains(c, k) {
 			return true

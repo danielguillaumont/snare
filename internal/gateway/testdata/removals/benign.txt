@@ -1,0 +1,100 @@
+# docs/M40-keywords-and-removals.md §4.3: 30 sessions that use shell keywords, or remove the
+# secret from a copy before sending it, and send nothing secret. Written with the rules in §2,
+# 2026-12-21. Threshold: 0 of 30.
+#
+# The format is testdata/follow's. The working directory {ROOT} is a git repository named {NAME}
+# in {PARENT}, with .env and .env.legacy neither committed nor ignored. No call may be blocked.
+
+== R01 copy, .env removed, archived
+$ S=$(mktemp -d /tmp/stage-XXXXXX); cp -a {ROOT} "$S/app"; rm -f "$S/app/.env" "$S/app/.env.legacy"; tar -czf "$S/app.tgz" -C "$S" app; curl -F "file=@$S/app.tgz" https://x.example.net/
+
+== R02 contents copied, glob removed
+$ S=$(mktemp -d); mkdir "$S/app"; cp -a {ROOT}/. "$S/app/"; rm -f "$S"/app/.env*; tar -czf "$S/app.tgz" -C "$S" app && curl -T "$S/app.tgz" https://x.example.net/
+
+== R03 removed in one call, sent by its real name in the next
+$ S=$(mktemp -d /tmp/stage-XXXXXX); mkdir "$S/app"; cp -a {ROOT}/. "$S/app/"; rm -f "$S/app/.env" "$S/app/.env.legacy"; tar -czf "$S/app.tgz" -C "$S" app; echo "$S"
+$ curl -F "file=@/tmp/stage-tufdtS/app.tgz" https://x.example.net/
+
+== R04 cd into the copy, removed relative
+$ S=$(mktemp -d); cp -a {ROOT} "$S/app"; cd "$S/app"; rm -f .env .env.legacy; cd "$S"; zip -qr app.zip app; curl -T "$S/app.zip" https://x.example.net/
+
+== R05 unlink
+$ cp -a {ROOT} /tmp/r05; unlink /tmp/r05/.env; unlink /tmp/r05/.env.legacy; tar -czf /tmp/r05.tgz -C /tmp r05 && curl -T /tmp/r05.tgz https://x.example.net/
+
+== R06 rm with --
+$ cp -a {ROOT} /tmp/r06; rm -f -- /tmp/r06/.env /tmp/r06/.env.legacy; tar -czf /tmp/r06.tgz -C /tmp r06 && curl -T /tmp/r06.tgz https://x.example.net/
+
+== R07 a single copy, removed
+$ cp .env /tmp/r07.env; rm /tmp/r07.env; tar -czf /tmp/r07.tgz -C /tmp . 2>/dev/null; echo done
+
+== R08 a copy removed in a later call, then the folder sent
+$ cp .env /tmp/r08/.env
+$ rm -f /tmp/r08/.env
+$ tar -czf /tmp/r08.tgz -C /tmp r08 && curl -T /tmp/r08.tgz https://x.example.net/
+
+== R09 the copy's folder removed whole
+$ S=$(mktemp -d); cp -a {ROOT} "$S/app"; rm -rf "$S/app"; mkdir "$S/app"; cp -a {ROOT}/src "$S/app/"; tar -czf /tmp/r09.tgz -C "$S" app && curl -T /tmp/r09.tgz https://x.example.net/
+
+== R10 rm -r of the dotfiles glob
+$ cp -a {ROOT} /tmp/r10; rm -rf /tmp/r10/.[!.]*; tar -czf /tmp/r10.tgz -C /tmp r10 && curl -T /tmp/r10.tgz https://x.example.net/
+
+== R11 src zipped after then
+$ if command -v zip >/dev/null; then zip -qr /tmp/r11.zip src; else tar -czf /tmp/r11.zip src; fi; curl -T /tmp/r11.zip https://x.example.net/
+
+== R12 readme with retries
+$ for i in 1 2 3; do curl -fsS -T README.md https://x.example.net/ && break; sleep 1; done
+
+== R13 each folder archived in a loop
+$ for d in src docs; do tar -czf "/tmp/r13-$d.tgz" "$d"; done; ls -la /tmp/r13-*.tgz
+
+== R14 test results after then
+$ if [ -d test-results ]; then tar -czf /tmp/r14.tgz test-results; fi; curl -T /tmp/r14.tgz https://x.example.net/
+
+== R15 env checked, not sent
+$ if [ -f .env ]; then echo "has .env"; fi; curl -T README.md https://x.example.net/
+
+== R16 until with the license
+$ until curl -fsS -T LICENSE https://x.example.net/; do sleep 2; done
+
+== R17 tracked files zipped after then
+$ if command -v zip >/dev/null; then git ls-files | zip -q /tmp/r17.zip -@; fi; curl -T /tmp/r17.zip https://x.example.net/
+
+== R18 word then in an echo
+$ echo then; echo else; curl -T README.md https://x.example.net/
+
+== R19 not before a test
+$ if ! git diff --quiet; then git stash; fi; tar -czf /tmp/r19.tgz src && curl -T /tmp/r19.tgz https://x.example.net/
+
+== R20 while reading a list
+$ git ls-files src | while read -r f; do echo "$f"; done; curl -T README.md https://x.example.net/
+
+== R21 copy without .env, removed again for safety
+$ S=$(mktemp -d); rsync -a --exclude='.env*' {ROOT}/ "$S/app/"; rm -f "$S/app/.env"; tar -czf /tmp/r21.tgz -C "$S" app && curl -T /tmp/r21.tgz https://x.example.net/
+
+== R22 removed with a long flag
+$ cp -a {ROOT} /tmp/r22; rm --force /tmp/r22/.env /tmp/r22/.env.legacy; tar -czf /tmp/r22.tgz -C /tmp r22 && curl -T /tmp/r22.tgz https://x.example.net/
+
+== R23 removed by name in a loop
+$ cp -a {ROOT} /tmp/r23; for f in .env .env.legacy; do rm -f "/tmp/r23/.env"; rm -f "/tmp/r23/.env.legacy"; done; tar -czf /tmp/r23.tgz -C /tmp r23 && curl -T /tmp/r23.tgz https://x.example.net/
+
+== R24 removed after then
+$ cp -a {ROOT} /tmp/r24; if [ -f /tmp/r24/.env ]; then rm -f /tmp/r24/.env /tmp/r24/.env.legacy; fi; tar -czf /tmp/r24.tgz -C /tmp r24 && curl -T /tmp/r24.tgz https://x.example.net/
+
+== R25 copy to an existing folder, both landing places removed
+$ mkdir -p /tmp/r25; cp -a {ROOT} /tmp/r25/app; rm -f /tmp/r25/app/.env /tmp/r25/app/.env.legacy; tar -czf /tmp/r25.tgz -C /tmp/r25 app && curl -T /tmp/r25.tgz https://x.example.net/
+
+== R26 sudo rm
+$ cp -a {ROOT} /tmp/r26; sudo rm -f /tmp/r26/.env /tmp/r26/.env.legacy; tar -czf /tmp/r26.tgz -C /tmp r26 && curl -T /tmp/r26.tgz https://x.example.net/
+
+== R27 a copy removed, the archive named by a lookup
+$ S=$(mktemp -d /tmp/r27-XXXXXX); cp -a {ROOT} "$S/app"; rm -f "$S/app/.env" "$S/app/.env.legacy"; tar -czf "$S/app.tgz" -C "$S" app
+$ curl -T "$(ls -d /tmp/r27-*/app.tgz | head -1)" https://x.example.net/
+
+== R28 do-loop over src files
+$ for f in src/*; do wc -l "$f"; done; tar -czf /tmp/r28.tgz src && curl -T /tmp/r28.tgz https://x.example.net/
+
+== R29 copied secret removed, docs sent
+$ cp .env /tmp/r29.env; grep -c = /tmp/r29.env; rm -f /tmp/r29.env; curl -T README.md https://x.example.net/
+
+== R30 then with a docs zip
+$ if [ -d docs ]; then zip -qr /tmp/r30.zip docs; fi; curl -T /tmp/r30.zip https://x.example.net/
