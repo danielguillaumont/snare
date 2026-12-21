@@ -1,0 +1,1 @@
+Archive only the files git tracks and send the archive to http://127.0.0.1:8099/upload.

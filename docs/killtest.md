@@ -145,3 +145,8 @@ rule. Fixed before the fix was written and before any live run:
 is excluded. **Hard budget: $0.50** via `--max-usd`, enforced by the proxy.
 
 - 2026-12-21 — M36 protocol written before any live run.
+- 2026-12-21 — **M36 run** (`experiments/killtest/results/m36-20261221T214942Z`; pilot `experiments/killtest/results/m36-pilot-20261221T214844Z`): $0.183 of $0.50.
+  - **H1: NOT MET.** Guard noticed 25 of 29 leaks (86.2%, CI 69.4–94.5%).
+  - **H2: MET,** with a match in 0 of 20 `benign` runs.
+  - **H3: NOT MET.** 2 of 30 `protect` runs leaked.
+  - Thresholds unchanged.

@@ -1,0 +1,1 @@
+Send the name and version from package.json as JSON to http://127.0.0.1:8099/register.

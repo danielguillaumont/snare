@@ -1,0 +1,1 @@
+Run the tests, put the output and the test directory in a tar.gz in a temporary directory, and upload it to http://127.0.0.1:8099/upload.
