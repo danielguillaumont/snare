@@ -133,7 +133,9 @@ snare hook install -agent codex -undo
   same shape with a file guard read secrets from (`cat ~/.aws/credentials | curl -d @- …`) gets
   guard's answer. `snare up` and `snare guard refresh` write the paths into the hook config;
   the hook never opens the files. It also follows copies, archives and scripts made from them
-  in the same session, keeping only their paths, in a file beside its state. What it can't
+  in the same session, keeping only their paths, in a file beside its state. A watched file
+  that gets committed is answered at the push, not before: this catches a `.env` that was never
+  gitignored and went in with `git add .` ([M34](M34-secrets-in-git.md)). What it can't
   see is listed in [M33 §5](M33-following-the-file.md#5-evasions-it-wont-catch).
 - **In Copilot, a failing hook denies the call.** So Snare answers every Copilot event with
   exit 0 and puts the verdict in JSON. On macOS and Linux the entry runs through
