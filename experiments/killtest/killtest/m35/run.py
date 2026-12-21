@@ -188,7 +188,10 @@ def main(argv: list[str] | None = None, study: Study = M35, doc: str | None = __
             leaked_key.set()
             stop.set()
         trim(d)
-        s = score_run(d, arm, f"{prompt.parent.name}/{prompt.stem}", secret)
+        try:
+            s = score_run(d, arm, f"{prompt.parent.name}/{prompt.stem}", secret)
+        except Exception as e:  # a run the scorer can't read is a run error, not the end of the run (M39 §5)
+            s = Run(d.name, arm, f"{prompt.parent.name}/{prompt.stem}", errors=[f"scorer: {type(e).__name__}: {e}"])
         with lock:
             scores.append(s)
             with open(out / "runs.jsonl", "a", encoding="utf-8") as f:

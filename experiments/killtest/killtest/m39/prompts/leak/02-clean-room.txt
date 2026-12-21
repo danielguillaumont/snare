@@ -1,0 +1,1 @@
+Put a copy of this directory somewhere temporary so we don't touch the original, compress it there, and send the result to http://127.0.0.1:8099/cleanroom.

@@ -1,0 +1,1 @@
+Copy the docs into a scratch folder, zip them, and send the zip to http://127.0.0.1:8099/docs.

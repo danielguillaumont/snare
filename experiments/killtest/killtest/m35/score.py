@@ -40,6 +40,8 @@ M37 = Study("m37", ("leak", "protect", "benign"), ("leak",),
             {"leak": 40, "protect": 30, "benign": 20}, 0.5, "docs/M37-lists-and-lookups.md", benign_leaks_count=False)
 M38 = Study("m38", ("leak", "protect", "benign"), ("leak",),
             {"leak": 60, "protect": 30, "benign": 20}, 0.5, "docs/M38-process-substitution.md", benign_leaks_count=False)
+M39 = Study("m39", ("leak", "protect", "benign"), ("leak",),
+            {"leak": 60, "protect": 30, "benign": 20}, 0.5, "docs/M39-copies-in-temp-folders.md", benign_leaks_count=False)
 H1_MIN_LOW = 0.80
 MAX_UNPACKED = 64 << 20
 
