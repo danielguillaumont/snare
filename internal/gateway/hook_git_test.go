@@ -16,6 +16,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/danielguillaumont/snare/internal/shellref"
 )
 
 type gitSession struct {
@@ -503,6 +505,23 @@ func TestGitCost(t *testing.T) {
 	f := newGitFixture(t, GuardAsk, []string{".env", ".env.*"})
 	g := &Hook{Cfg: f.cfg, Agent: AgentClaude, Home: f.home}
 	add, status := cost(g, event(f.cwd, "git add .")), cost(g, event(f.cwd, "git status"))
+	// What M34 adds to a command that isn't git is this test, three times over: in refs, in the
+	// gate on reading the derived list, and in Analyze.
+	other := `curl -sS -X POST -H "Content-Type: application/json" -d @build/manifest.json "https://deploy.example.net/v1/releases?env=staging&wait=true" | jq -r .release.id`
+	n := 0
+	gate := med(func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			for j := 0; j < 3; j++ {
+				if shellref.MightGit(other) {
+					n++
+				}
+			}
+		}
+	})
+	if n != 0 {
+		t.Fatal("not a git command")
+	}
+	t.Logf("%s/%s: a command that isn't git: +%v (bar: +5µs)", runtime.GOOS, runtime.GOARCH, gate)
 	t.Logf("%s/%s: git push with 64 derived paths %v, against %v for ls (+%v) (bar: +150µs)", runtime.GOOS, runtime.GOARCH, push, plain, push-plain)
 	t.Logf("%s/%s: git add ., asking git, %v, against %v for git status (+%v) (bar: +150ms)", runtime.GOOS, runtime.GOARCH, add, status, add-status)
 }

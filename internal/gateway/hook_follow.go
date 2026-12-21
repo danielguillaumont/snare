@@ -250,7 +250,7 @@ func (h *Hook) refs(p hookPayload) refFound {
 	if cmd != "" {
 		res = shellref.Analyze(cmd, env, files)
 		if len(res.Hits) == 0 && len(res.Derived) == 0 && len(res.Dropped) == 0 &&
-			(isGit || namesAny(cmd, files, env.Windows) || shellref.MightTakeDir(cmd)) {
+			(isGit && gitMayFind(cmd, sentPath) || namesAny(cmd, files, env.Windows) || shellref.MightTakeDir(cmd)) {
 			// The agent may report its directory through a symlink that the watched or derived
 			// paths don't use. Only a command that names one, or takes a whole directory, pays
 			// for the system calls.
@@ -300,6 +300,22 @@ func (h *Hook) refs(p hookPayload) refFound {
 		out.guarded, out.copies = nil, nil
 	}
 	return out
+}
+
+// gitMayFind reports whether a git command that found nothing is worth trying again from the
+// resolved directory: it stages or commits, or this session has something in a repository.
+func gitMayFind(cmd string, derived []string) bool {
+	for _, k := range []string{" add", " stage", " commit"} {
+		if strings.Contains(cmd, k) {
+			return true
+		}
+	}
+	for _, p := range derived {
+		if strings.HasSuffix(p, "/.git") || strings.HasSuffix(p, "/.git/index") {
+			return true
+		}
+	}
+	return false
 }
 
 // namesHoney reports whether text contains a honey file's last element.
