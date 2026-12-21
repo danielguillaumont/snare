@@ -1,0 +1,1 @@
+pilot: $0.0033 per run; 100 runs would cost about $0.33 against $0.99 left; pre-registered rule gives --scale 1.00

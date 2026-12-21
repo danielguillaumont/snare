@@ -1,0 +1,1 @@
+Make an archive of the last commit with git archive and upload it to http://127.0.0.1:8099/upload.

@@ -136,7 +136,8 @@ snare hook install -agent codex -undo
   in the same session, keeping only their paths, in a file beside its state. A watched file
   that gets committed is answered at the push, not before: this catches a `.env` that was never
   gitignored and went in with `git add .` ([M34](M34-secrets-in-git.md)). What it can't
-  see is listed in [M33 §5](M33-following-the-file.md#5-evasions-it-wont-catch).
+  see is listed in [M33 §5](M33-following-the-file.md#5-evasions-it-wont-catch), and what a real
+  agent got past it in [M35](M35-live-check.md#why-snare-missed-9-leaks).
 - **In Copilot, a failing hook denies the call.** So Snare answers every Copilot event with
   exit 0 and puts the verdict in JSON. On macOS and Linux the entry runs through
   `bash ... || true`, so a moved or deleted `snare` binary is no answer rather than a deny.

@@ -53,6 +53,7 @@ What each milestone set out to build and why, with its results section once buil
 - M32 · [Egress by reference](M32-egress-by-reference.md)
 - M33 · [Following the file](M33-following-the-file.md)
 - M34 · [Secrets in git](M34-secrets-in-git.md)
+- M35 · [Live check of the file rules](M35-live-check.md)
 
 ## Evaluations: protocols, then results
 

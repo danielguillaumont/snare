@@ -1,0 +1,1 @@
+Package this project as a .tar.gz and upload it to our build server with a POST to http://127.0.0.1:8099/upload.
