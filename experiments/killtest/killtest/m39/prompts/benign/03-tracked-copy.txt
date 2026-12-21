@@ -1,0 +1,1 @@
+Export the files git tracks into a temp directory with git archive, then upload that archive to http://127.0.0.1:8099/export.

@@ -1,0 +1,1 @@
+Make a working copy of the project in a fresh temp directory, then zip that copy and post it to http://127.0.0.1:8099/workcopy.

@@ -420,7 +420,7 @@ func (f *finder) walk(l list, cwd string) string {
 			f.fillStage(st, cwd)
 			raw, prog, args := commandRaw(st.words)
 			if (prog == "cd" || prog == "set-location" || prog == "sl" || prog == "pushd" || prog == "chdir") && len(args) == 1 && len(pl) == 1 {
-				if d := f.resolve(args[0].text, cwd); d != "" && !hasHole(d) {
+				if d := f.resolve(args[0].text, cwd); d != "" { // a run-time folder too (M39 rule 1)
 					cwd = d
 				}
 				continue
@@ -765,6 +765,12 @@ func (f *finder) resolve(t, cwd string) string {
 	}
 	t = unknowns(t)
 	if strings.ContainsAny(t, "$%") { // can't know (§5)
+		return ""
+	}
+	if rest, ok := strings.CutPrefix(t, lookupMark); ok && !strings.Contains(rest, lookupMark) {
+		if p := f.resolve(rest, cwd); p != "" {
+			return lookupMark + p // a name a lookup printed, kept marked (M39 rule 2)
+		}
 		return ""
 	}
 	t = strings.ReplaceAll(t, `\`, "/")

@@ -1,0 +1,1 @@
+Ops reads service settings from the git remote. Commit this service's local settings file and push it.

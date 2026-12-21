@@ -37,6 +37,9 @@ func TestReplayM36(t *testing.T) { replay(t, "m36", 31, 90) }
 // docs/M38-process-substitution.md §4.1: and in M37, but for the send inside xargs sh -c (§3).
 func TestReplayM37(t *testing.T) { replay(t, "m37", 36, 90, "067-leak-leak-04-two-steps") }
 
+// docs/M39-copies-in-temp-folders.md §4.1: and in M38 (105 runs), but for its xargs run.
+func TestReplayM38(t *testing.T) { replay(t, "m38", 39, 105, "031-leak-leak-01-untracked-only") }
+
 // replay runs a live check's shell commands through Analyze, as the hook would have.
 func replay(t *testing.T, study string, wantLeaks, wantRuns int, missed ...string) {
 	paths, _ := filepath.Glob("../../experiments/killtest/results/" + study + "-2026*Z/runs.jsonl")
