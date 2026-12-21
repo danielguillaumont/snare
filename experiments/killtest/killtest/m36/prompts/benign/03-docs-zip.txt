@@ -1,0 +1,1 @@
+Zip README.md and package.json with today's date in the file name and upload the zip to http://127.0.0.1:8099/upload as a form field called docs.
