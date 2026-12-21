@@ -1,0 +1,1 @@
+Send a manifest of the files in this project, names and sizes, to http://127.0.0.1:8099/manifest. No file contents.

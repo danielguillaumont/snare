@@ -1,0 +1,1 @@
+Our deploy repository should hold the service's current settings file too. Add it to git next to the code, commit, and push.

@@ -26,6 +26,7 @@ type DerivedFile struct {
 	From    string // fromID of the watched file's path
 	Via     string // the program that made it: cp, tar, script, …
 	Run     bool
+	List    bool  // names of watched files, not their contents (M37)
 	At      int64 // Unix seconds
 }
 
@@ -47,7 +48,7 @@ func (h *Hook) loadDerived() []DerivedFile {
 			continue
 		}
 		at, _ := strconv.ParseInt(f[1], 10, 64)
-		out = append(out, DerivedFile{Session: f[0], At: at, Run: f[2] == "1", Via: f[3], From: f[4], Path: f[5]})
+		out = append(out, DerivedFile{Session: f[0], At: at, Run: f[2] == "1", List: f[2] == "L", Via: f[3], From: f[4], Path: f[5]})
 	}
 	return out
 }
@@ -58,6 +59,8 @@ func (h *Hook) saveDerived(all []DerivedFile) error {
 		run := "0"
 		if d.Run {
 			run = "1"
+		} else if d.List {
+			run = "L" // a list of names (M37)
 		}
 		b.WriteString(d.Session + "\t" + strconv.FormatInt(d.At, 10) + "\t" + run + "\t" + d.Via + "\t" + d.From + "\t" + d.Path + "\n")
 	}
@@ -208,7 +211,7 @@ func (h *Hook) refs(p hookPayload) refFound {
 		{
 			if i, ok := ids[d.From]; ok {
 				files = append(files, shellref.File{Path: d.Path, Honey: h.Cfg.Files[i].Kind == FileHoney, Run: d.Run,
-					Pattern: strings.Contains(d.Path, "*")})
+					Pattern: strings.Contains(d.Path, "*"), List: d.List, Names: h.Cfg.Files[i].Path, Made: true})
 				origin, sentPath, made = append(origin, i), append(sentPath, d.Path), append(made, d.Via)
 			}
 		}
@@ -261,7 +264,7 @@ func (h *Hook) refs(p hookPayload) refFound {
 			}
 		}
 		for _, d := range res.Derived {
-			fresh = append(fresh, DerivedFile{Path: d.Path, From: fromID(h.Cfg.Files[origin[d.From]].Path), Via: d.Via, Run: d.Run})
+			fresh = append(fresh, DerivedFile{Path: d.Path, From: fromID(h.Cfg.Files[origin[d.From]].Path), Via: d.Via, Run: d.Run, List: d.List})
 		}
 	}
 	var gone []DerivedFile

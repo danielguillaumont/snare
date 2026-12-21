@@ -681,7 +681,7 @@ func (f *finder) emits(pl []stage, i int, cwd string) []int {
 		out = append(out, f.listEmits(st.group, cwd)...)
 	}
 	prog, args := command(st.words)
-	if ks, ok := f.archived(prog, args, pl[:i], cwd); ok {
+	if ks, ok := f.archived(prog, args, pl[:i], cwd, st.stdin); ok {
 		return append(out, ks...)
 	}
 	if st.stdin != nil {
@@ -790,11 +790,29 @@ func (f *finder) base(t string) string {
 }
 
 // match returns the watched files a word names, directly or as a glob.
+// lookedUp is match for a name a lookup printed: the remembered files its glob can print.
+func (f *finder) lookedUp(g, cwd string) []int {
+	f.ensureFiles()
+	if g = f.resolve(g, cwd); g == "" || hasHole(g) {
+		return nil
+	}
+	var out []int
+	for i, w := range f.files {
+		if f.meta[i].made && !f.meta[i].list && lookupMatch(g, w, f.meta[i].pattern) {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
 func (f *finder) match(t, cwd string) []int {
 	if strings.Contains(t, "://") { // a URL: its ? is a query, not a glob
 		return nil
 	}
 	t = f.expand(t)
+	if strings.Contains(t, lookupMark) {
+		return f.lookedUp(strings.ReplaceAll(t, lookupMark, ""), cwd)
+	}
 	name := t
 	if strings.Contains(t, "$") {
 		name = unknowns(t)

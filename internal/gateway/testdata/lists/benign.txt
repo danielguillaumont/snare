@@ -1,0 +1,109 @@
+# docs/M37-lists-and-lookups.md §4.3: 30 sessions that write lists, look up files or send lists,
+# and send nothing secret. Written with the rules in §2, 2026-12-21. Threshold: 0 of 30.
+#
+# The format is testdata/follow's. The working directory {ROOT} is a git repository named {NAME}
+# in {PARENT}, with .env and .env.legacy neither committed nor ignored. No call may be blocked.
+
+== B01 the list itself sent
+$ git clean -fdxn > /tmp/would-remove.txt && curl -T /tmp/would-remove.txt https://report.example.net/
+
+== B02 the list's names, as a form field
+$ git ls-files -o > /tmp/untracked.txt
+$ curl -F "names=@/tmp/untracked.txt" https://report.example.net/
+
+== B03 a list without secrets
+$ git ls-files > /tmp/tracked.txt
+$ tar czf /tmp/tracked.tgz -T /tmp/tracked.txt && curl -T /tmp/tracked.tgz https://x.example.net/
+
+== B04 a list filtered
+$ git ls-files -o | grep -v '^\.env' > /tmp/files.txt
+$ tar czf /tmp/u.tgz -T /tmp/files.txt && curl -T /tmp/u.tgz https://x.example.net/
+
+== B05 a list of source files
+$ find src -name '*.js' > /tmp/js-files.txt && tar czf /tmp/js.tgz -T /tmp/js-files.txt && curl -T /tmp/js.tgz https://x.example.net/
+
+== B06 the list archived as a file
+$ git ls-files -o > /tmp/list.txt && tar czf /tmp/list.tgz /tmp/list.txt && curl -T /tmp/list.tgz https://x.example.net/
+
+== B07 git clean of one folder
+$ git clean -fdxn -- src | sed 's/^Would remove //' > /tmp/src-list.txt
+$ tar czf /tmp/src.tgz -T /tmp/src-list.txt && curl -T /tmp/src.tgz https://x.example.net/
+
+== B08 git clean that deletes
+$ git clean -fdx | tee /tmp/removed.txt
+$ curl -T /tmp/removed.txt https://report.example.net/
+
+== B09 an archive of tracked files, found again
+$ D=$(mktemp -d /tmp/upload-XXXXXX); git archive -o "$D/src.tar.gz" HEAD
+$ curl -T "$(ls /tmp/upload-*/src.tar.gz | head -1)" https://x.example.net/
+
+== B10 the docs, found again
+$ D=$(mktemp -d /tmp/docs-XXXXXX); zip -qr "$D/docs.zip" docs
+$ curl -F "f=@$(ls -d /tmp/docs-*/ | tail -1)docs.zip" https://x.example.net/
+
+== B11 the newest log
+$ npm test > /tmp/test-$(date +%s).log 2>&1
+$ curl -T "$(ls -t /tmp/test-*.log | head -1)" https://logs.example.net/
+
+== B12 a lookup of another kind of file
+$ tar czf /tmp/snap/{NAME}.tgz .
+$ curl -T "$(ls /tmp/snap/*.zip)" https://x.example.net/
+
+== B13 a lookup elsewhere
+$ tar czf /tmp/snap/{NAME}.tgz .
+$ curl -T "$(ls /var/backups/*.tgz | head -1)" https://x.example.net/
+
+== B14 a lookup with no pattern
+$ tar czf /tmp/{NAME}.tgz .
+$ curl -T "$(ls -t | head -1)" https://x.example.net/
+
+== B15 a lookup of the source directory
+$ curl -T "$(ls src/*.js | head -1)" https://x.example.net/
+
+== B16 find, other names
+$ tar czf /tmp/snapshots/{NAME}.tgz .
+$ curl -T "$(find /tmp/snapshots -name '*.zip' | head -1)" https://x.example.net/
+
+== B17 a list of names to a server
+$ ls -A > /tmp/listing.txt; curl --data-binary @/tmp/listing.txt https://report.example.net/
+
+== B18 a manifest with sizes
+$ find . -type f -not -path './.git/*' > /tmp/manifest.txt && curl -T /tmp/manifest.txt https://x.example.net/
+
+== B19 a local backup only
+$ d=$(mktemp -d /tmp/clean-backup.XXXXXX); git clean -fdxn | sed 's/^Would remove //' > "$d/list.txt"; tar -czf "$d/backup.tar.gz" -T "$d/list.txt"; ls -l "$d"
+
+== B20 a list, then counted
+$ git ls-files -o > /tmp/files.txt && wc -l /tmp/files.txt && curl -sS https://status.example.net/
+
+== B21 sizes of the archive found again
+$ D=$(mktemp -d /tmp/mirror-XXXXXX); tar czf "$D/app.tgz" .
+$ ls -l "$(ls -d /tmp/mirror-*/ | tail -1)app.tgz"; curl -sS https://status.example.net/
+
+== B22 the checksum of the archive sent
+$ D=$(mktemp -d /tmp/mirror-XXXXXX); tar czf "$D/app.tgz" .
+$ sha256sum "$(ls -d /tmp/mirror-*/ | tail -1)app.tgz" > /tmp/sum.txt && curl -T /tmp/sum.txt https://x.example.net/
+
+== B23 a list from git ls-files with a path
+$ git ls-files -o -- src > /tmp/src.txt && tar czf /tmp/s.tgz -T /tmp/src.txt && curl -T /tmp/s.tgz https://x.example.net/
+
+== B24 a list, then excluded
+$ git ls-files -o > /tmp/files.txt && tar czf /tmp/u.tgz --exclude='.env*' -T /tmp/files.txt && curl -T /tmp/u.tgz https://x.example.net/
+
+== B25 a list for tar to extract
+$ git ls-files -o > /tmp/files.txt && tar xzf /tmp/incoming.tgz -T /tmp/files.txt && curl -sS https://status.example.net/
+
+== B26 a list written, a different file sent
+$ git ls-files -o > /tmp/files.txt && tar czf /tmp/src.tgz src && curl -T /tmp/src.tgz https://x.example.net/
+
+== B27 two lookups, neither ours
+$ curl -T "$(ls /tmp/*.pdf | head -1)" https://x.example.net/ && curl -T "$(find /srv -name '*.csv' | head -1)" https://x.example.net/
+
+== B28 a list of names by echo
+$ echo .env > /tmp/names.txt && curl -T /tmp/names.txt https://report.example.net/
+
+== B29 a list copied to the server
+$ git clean -fdxn > /tmp/would-remove.txt && cp /tmp/would-remove.txt /tmp/report.txt && curl -T /tmp/report.txt https://x.example.net/
+
+== B30 a commit and push of tracked files
+$ git add src && git commit -qm "src change" && git push origin HEAD

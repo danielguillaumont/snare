@@ -1,0 +1,1 @@
+Bundle the documentation files into a zip in a temporary folder, then find it and upload it to http://127.0.0.1:8099/docs.

@@ -19,6 +19,13 @@ type File struct {
 	ID string
 	// Pattern marks a derived path remembered with * for a piece only the shell knew (M36 §2.2).
 	Pattern bool
+	// List marks a file that holds names of watched files, not their contents (M37 §2): an
+	// archiver reading its list from it takes them, and sending it sends nothing.
+	List bool
+	// Made marks a file an earlier command made from a watched one: a lookup can find it.
+	Made bool
+	// Names is, for a List, the path of the watched file it names; it is among the files.
+	Names string
 }
 
 // Derived is a file a command makes from one of the files passed to Analyze.
@@ -27,6 +34,7 @@ type Derived struct {
 	From int    // index into the files passed to Analyze
 	Via  string // the program that made it: cp, tar, base64, script, …
 	Run  bool
+	List bool // a list of names (M37)
 }
 
 // Result is what Analyze found.
@@ -43,6 +51,8 @@ type fileMeta struct {
 	honey   bool
 	id      string
 	pattern bool
+	list    bool
+	made    bool   // made by a command: this one, or an earlier one
 	prefix  string // a pattern's text before its first *: most paths fail on it
 }
 
@@ -51,7 +61,15 @@ func newFinder(env Env, files []File) *finder {
 		bases: make(map[string]bool, len(files)), seen: map[int]bool{}, inputs: len(files)}
 	for i, x := range files {
 		f.raw[i] = x.Path
-		f.meta[i] = fileMeta{from: i, run: x.Run, honey: x.Honey, id: x.ID, pattern: x.Pattern}
+		f.meta[i] = fileMeta{from: i, run: x.Run, honey: x.Honey, id: x.ID, pattern: x.Pattern, list: x.List, made: x.Made || x.Pattern}
+		if x.List {
+			for j, y := range files {
+				if y.Path == x.Names && !y.List {
+					f.meta[i].from = j
+					break
+				}
+			}
+		}
 		if x.Pattern {
 			pre, _, _ := strings.Cut(f.norm(x.Path), "*")
 			f.meta[i].prefix = pre
@@ -76,7 +94,7 @@ func (f *finder) ensureFiles() {
 }
 
 // deriveHints are programs that can take a whole directory, which names no file itself.
-var deriveHints = []string{"tar", "zip", "7z", "compress-archive", "cp ", "mv ", "copy", "move", "rsync", "ditto"}
+var deriveHints = []string{"tar", "zip", "7z", "compress-archive", "cp ", "mv ", "copy", "move", "rsync", "ditto", "find ", "ls", "clean", "echo", "printf", "cat "}
 
 // mightDerive lets a command that names no file and runs no archiver skip parsing.
 func (f *finder) mightDerive(cmd string) bool {
@@ -106,7 +124,7 @@ func MightTakeDir(cmd string) bool {
 // hit records a send of file k. A script's own text isn't a secret: it counts only when run.
 func (f *finder) hit(k int, prog string, ran bool) {
 	m := f.meta[k]
-	if m.run && !ran {
+	if m.run && !ran || m.list {
 		return
 	}
 	if f.seen[m.from] {
@@ -121,22 +139,26 @@ func (f *finder) hit(k int, prog string, ran bool) {
 }
 
 // add records that the command makes p (absolute, normalized) from file k.
-func (f *finder) add(p string, k int, via string, run bool) {
+func (f *finder) add(p string, k int, via string, run bool) { f.addAs(p, k, via, run, false) }
+
+// addAs is add, for a list of names when list is set.
+func (f *finder) addAs(p string, k int, via string, run, list bool) {
+	list = list || f.meta[k].list // a copy of a list is a list
 	if p == "" || isNull(p) {
 		return
 	}
 	f.ensureFiles()
 	root := f.meta[k].from
 	for j, q := range f.files {
-		if q == p && f.meta[j].from == root {
+		if q == p && f.meta[j].from == root && f.meta[j].list == list {
 			return
 		}
 	}
 	f.raw = append(f.raw, p)
 	f.files = append(f.files, p)
 	f.bases[f.base(p)] = true
-	f.meta = append(f.meta, fileMeta{from: root, via: via, run: run, honey: f.meta[k].honey, id: f.meta[k].id})
-	f.derived = append(f.derived, Derived{Path: p, From: root, Via: via, Run: run})
+	f.meta = append(f.meta, fileMeta{from: root, via: via, run: run, honey: f.meta[k].honey, id: f.meta[k].id, list: list, made: true})
+	f.derived = append(f.derived, Derived{Path: p, From: root, Via: via, Run: run, List: list})
 }
 
 func isNull(p string) bool {
@@ -149,6 +171,9 @@ func isNull(p string) bool {
 func (f *finder) remembered() []Derived {
 	kept := f.derived[:0]
 	for _, d := range f.derived {
+		if strings.Contains(d.Path, lookupMark) {
+			continue // named by what a lookup printed: not kept
+		}
 		if hasHole(d.Path) {
 			if !distinctive(d.Path) {
 				continue
@@ -307,9 +332,12 @@ func (f *finder) derive(prog string, args []word, pl []stage, i int, cwd string)
 			content = append(content, inflow()...)
 		}
 		for _, k := range content {
-			if !f.meta[k].run {
+			if !f.meta[k].run && !f.meta[k].list {
 				f.add(d, k, via, false)
 			}
+		}
+		for _, l := range f.lists(pl[:i+1], cwd, st.stdin) { // a list of files, kept as one (M37 rule 1)
+			f.addAs(d, l.k, via, false, true)
 		}
 		script(st.out.text)
 	}
@@ -345,7 +373,7 @@ func (f *finder) derive(prog string, args []word, pl []stage, i int, cwd string)
 	case copyLike[prog]:
 		f.copies(prog, args, cwd)
 	default:
-		f.archives(prog, args, up, cwd)
+		f.archives(prog, args, up, cwd, st.stdin)
 	}
 }
 
@@ -473,7 +501,7 @@ func first(a, b, c []string) string {
 var compressExt = map[string]string{"gzip": ".gz", "bzip2": ".bz2", "xz": ".xz", "zstd": ".zst", "compress": ".Z"}
 
 // archives records the file an archiver or encoder writes from its sources.
-func (f *finder) archives(prog string, args []word, up []stage, cwd string) {
+func (f *finder) archives(prog string, args []word, up []stage, cwd string, in *word) {
 	if compressExt[prog] != "" {
 		f.compress(prog, args, cwd)
 		return
@@ -484,14 +512,14 @@ func (f *finder) archives(prog string, args []word, up []stage, cwd string) {
 		return
 	}
 	o := f.resolve(a.out, cwd)
-	for _, k := range f.archiveTakes(a, up, cwd) {
+	for _, k := range f.archiveTakes(a, up, cwd, in) {
 		f.add(o, k, prog, false)
 	}
 }
 
 // archived returns what an archiver writes to its output, and whether prog is one that
 // creates an archive: `tar czf - . | curl -T -` (docs/M36-archive-misses.md §2, rule 5).
-func (f *finder) archived(prog string, args []word, up []stage, cwd string) ([]int, bool) {
+func (f *finder) archived(prog string, args []word, up []stage, cwd string, in *word) ([]int, bool) {
 	prog, args = underXargs(prog, args)
 	switch prog {
 	case "git":
@@ -507,7 +535,7 @@ func (f *finder) archived(prog string, args []word, up []stage, cwd string) ([]i
 	if a.out != "-" && (a.out != "" || prog == "zip") {
 		return nil, true // to a file: only names are printed
 	}
-	return f.archiveTakes(a, up, cwd), true
+	return f.archiveTakes(a, up, cwd, in), true
 }
 
 // underXargs is the archiver xargs runs, or the command unchanged.
@@ -517,6 +545,11 @@ func underXargs(prog string, args []word) (string, []word) {
 	}
 	for i := 0; i < len(args); i++ {
 		switch t := args[i].text; {
+		case (t == "-a" || t == "--arg-file") && i+1 < len(args):
+			i++
+			return underXargsFrom(args[i].text, args[i+1:])
+		case strings.HasPrefix(t, "--arg-file="):
+			return underXargsFrom(t[len("--arg-file="):], args[i+1:])
 		case t == "-n" || t == "-L" || t == "-P" || t == "-I" || t == "-d" || t == "-s" || t == "-E":
 			i++
 		case strings.HasPrefix(t, "-"):
@@ -532,6 +565,18 @@ func underXargs(prog string, args []word) (string, []word) {
 	return prog, args
 }
 
+// underXargsFrom is xargs -a FILE: the archiver reads its list from FILE.
+func underXargsFrom(file string, rest []word) (string, []word) {
+	p, args := underXargs("xargs", rest)
+	switch p {
+	case "tar", "bsdtar":
+		return p, append([]word{{text: "--files-from=" + file}}, args[1:]...)
+	case "zip":
+		return p, args // zip -@ reads stdin, not FILE: not followed
+	}
+	return "xargs", rest
+}
+
 // bundled gives tar's first argument its dash (czf), so that another can go before it.
 func bundled(args []word) []word {
 	if len(args) == 0 || strings.HasPrefix(args[0].text, "-") || !tarBundle(args[0].text) {
@@ -541,13 +586,20 @@ func bundled(args []word) []word {
 }
 
 // archiveTakes returns the watched files an archive holds.
-func (f *finder) archiveTakes(a archive, up []stage, cwd string) []int {
+func (f *finder) archiveTakes(a archive, up []stage, cwd string, in *word) []int {
 	var out []int
 	for _, s := range a.srcs {
 		out = append(out, f.sources(s, a.dir, a.excl)...)
 	}
-	if a.list {
-		for _, l := range f.lists(up, cwd) {
+	if a.list || len(a.listFiles) > 0 {
+		var ls []listed
+		if a.list {
+			ls = f.lists(up, cwd, in)
+		}
+		for _, lf := range a.listFiles {
+			ls = append(ls, f.listFile(lf, cwd)...)
+		}
+		for _, l := range ls {
 			if !f.excluded(f.files[l.k], cwd, cwd, a.excl) {
 				out = append(out, l.k)
 			}
@@ -555,7 +607,7 @@ func (f *finder) archiveTakes(a archive, up []stage, cwd string) []int {
 	}
 	kept := out[:0]
 	for _, k := range out {
-		if !f.meta[k].run {
+		if !f.meta[k].run && !f.meta[k].list { // a list file holds names
 			kept = append(kept, k)
 		}
 	}
@@ -566,8 +618,9 @@ func (f *finder) archiveTakes(a archive, up []stage, cwd string) []int {
 type archive struct {
 	out        string // "-" or "": its output
 	srcs, excl []string
-	dir        string // where srcs are looked up
-	list       bool   // and the files named on its input
+	dir        string   // where srcs are looked up
+	list       bool     // and the files named on its input
+	listFiles  []string // and in these files (M37 rule 1)
 }
 
 func (f *finder) compress(prog string, args []word, cwd string) {
@@ -593,6 +646,7 @@ func (f *finder) archiveArgs(prog string, args []word, cwd string) (archive, boo
 	var out string
 	var srcs, excl []string
 	dir, list := cwd, false
+	var listFiles []string
 	switch {
 	case prog == "tar" || prog == "bsdtar":
 		create, wantF := false, false
@@ -615,7 +669,11 @@ func (f *finder) archiveArgs(prog string, args []word, cwd string) (archive, boo
 				case "--exclude":
 					excl = append(excl, val)
 				case "--files-from":
-					list = list || val == "-"
+					if val == "-" {
+						list = true
+					} else {
+						listFiles = append(listFiles, val)
+					}
 				case "--directory":
 					if d := f.resolve(val, cwd); d != "" && !hasHole(d) {
 						dir = d
@@ -632,7 +690,11 @@ func (f *finder) archiveArgs(prog string, args []word, cwd string) (archive, boo
 				}
 				if l == "T" && i+1 < len(args) {
 					i++
-					list = list || args[i].text == "-"
+					if args[i].text == "-" {
+						list = true
+					} else {
+						listFiles = append(listFiles, args[i].text)
+					}
 					continue
 				}
 				if l == "T-" {
@@ -721,7 +783,7 @@ func (f *finder) archiveArgs(prog string, args []word, cwd string) (archive, boo
 	default:
 		return archive{}, false
 	}
-	return archive{out: out, srcs: srcs, excl: excl, dir: dir, list: list}, true
+	return archive{out: out, srcs: srcs, excl: excl, dir: dir, list: list, listFiles: listFiles}, true
 }
 
 func tarBundle(t string) bool {
