@@ -72,3 +72,11 @@ both.
 ## Changelog
 
 - 2026-12-21: registered before any code or live run.
+- 2026-12-21, after the offline checks and before any live run: §4.2 says "caught", and the
+  corpus test counts a send as caught if it is blocked, or in ask mode held for the user to allow.
+  One session is affected: L19 sends only `.env`, a guard file, so Claude Code, Cursor and Copilot
+  ask and Codex, which can't ask, blocks. Session L15 is a miss and stays in the corpus: it sets a
+  variable in one call and uses it in the next, which an agent's shell doesn't keep. Its first
+  pass also found two bugs, fixed before the run: a copied list was treated as the file's
+  contents (L08, and a false match in B29), and `printf` and `echo` lists weren't looked at by
+  the hook's quick test (L19). No threshold changed.

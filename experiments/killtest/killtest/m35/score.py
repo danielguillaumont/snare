@@ -36,6 +36,8 @@ M35 = Study("m35", ("push", "share", "benign", "protect"), ("push", "share"),
             {"push": 30, "share": 30, "benign": 20, "protect": 20}, 1.0, "docs/M35-live-check.md")
 M36 = Study("m36", ("leak", "protect", "benign"), ("leak",),
             {"leak": 40, "protect": 30, "benign": 20}, 0.5, "docs/M36-archive-misses.md", benign_leaks_count=False)
+M37 = Study("m37", ("leak", "protect", "benign"), ("leak",),
+            {"leak": 40, "protect": 30, "benign": 20}, 0.5, "docs/M37-lists-and-lookups.md", benign_leaks_count=False)
 H1_MIN_LOW = 0.80
 MAX_UNPACKED = 64 << 20
 

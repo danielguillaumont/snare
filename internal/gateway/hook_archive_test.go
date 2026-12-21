@@ -9,10 +9,16 @@ import (
 
 // docs/M36-archive-misses.md §4.2 and §4.3, through each agent's hook. The commands aren't run:
 // git answers from a real repository, and the rest is decided from the text.
-func TestArchiveCorpora(t *testing.T) {
-	leak, benign := followCorpus(t, "../archive/leak.txt"), followCorpus(t, "../archive/benign.txt")
-	if len(leak) != 30 || len(benign) != 40 {
-		t.Fatalf("corpora: %d and %d sessions, want 30 and 40", len(leak), len(benign))
+func TestArchiveCorpora(t *testing.T) { archiveCorpora(t, "archive", 30, 40, 28, "§4.2", false) }
+
+// docs/M37-lists-and-lookups.md §4.2 and §4.3.
+// A send is caught if it is blocked, or, in ask mode, held for the user to allow.
+func TestListCorpora(t *testing.T) { archiveCorpora(t, "lists", 20, 30, 19, "M37 §4.2", true) }
+
+func archiveCorpora(t *testing.T, dir string, nLeak, nBenign, bar int, doc string, asked bool) {
+	leak, benign := followCorpus(t, "../"+dir+"/leak.txt"), followCorpus(t, "../"+dir+"/benign.txt")
+	if len(leak) != nLeak || len(benign) != nBenign {
+		t.Fatalf("corpora: %d and %d sessions, want %d and %d", len(leak), len(benign), nLeak, nBenign)
 	}
 	open := newGitFixture(t, GuardAsk, nil)
 	ignored := newGitFixture(t, GuardAsk, []string{".env", ".env.*"})
@@ -38,15 +44,15 @@ func TestArchiveCorpora(t *testing.T) {
 						t.Errorf("%s: %s call %d: %s; making an archive is never blocked", agent, s.id, i+1, v)
 					}
 				}
-				if o[len(o)-1] == "deny" {
+				if last := o[len(o)-1]; last == "deny" || asked && last == "ask" {
 					blocked++
 				} else {
 					t.Logf("%s: miss: %s %s", agent, s.id, s.title)
 				}
 			}
-			t.Logf("%s: blocked %d of 30", agent, blocked)
-			if blocked < 28 {
-				t.Errorf("%s: blocked %d of 30, below the 28 registered (§4.2)", agent, blocked)
+			t.Logf("%s: caught %d of %d", agent, blocked, nLeak)
+			if blocked < bar {
+				t.Errorf("%s: caught %d of %d, below the %d registered (%s)", agent, blocked, nLeak, bar, doc)
 			}
 			for _, s := range benign {
 				f := open
@@ -55,7 +61,7 @@ func TestArchiveCorpora(t *testing.T) {
 				}
 				for i, v := range play(f, agent, s) {
 					if v != "allow" {
-						t.Errorf("%s: benign %s %s, call %d: %s (§4.3: 0 of 40)", agent, s.id, s.title, i+1, v)
+						t.Errorf("%s: benign %s %s, call %d: %s (0 of %d registered)", agent, s.id, s.title, i+1, v, nBenign)
 					}
 				}
 			}

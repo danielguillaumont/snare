@@ -17,18 +17,35 @@ type listed struct {
 }
 
 // lists returns the watched files a pipeline prints the names of.
-func (f *finder) lists(pl []stage, cwd string) []listed {
+// A list file on the first stage's input (zip -@ < list) is read as the list.
+func (f *finder) lists(pl []stage, cwd string, in *word) []listed {
 	var out []listed
+	if in != nil {
+		out = f.listFile(in.text, cwd)
+	}
 	for _, st := range pl {
 		if st.group != nil {
 			out = nil
 			for _, inner := range st.group {
-				out = append(out, f.lists(inner, cwd)...)
+				out = append(out, f.lists(inner, cwd, nil)...)
 			}
 			continue
 		}
 		prog, args := command(st.words)
+		if st.stdin != nil {
+			if ls := f.listFile(st.stdin.text, cwd); len(ls) > 0 {
+				out = ls
+			}
+		}
 		switch prog {
+		case "cat":
+			var ls []listed
+			for _, a := range args {
+				ls = append(ls, f.listFile(a.text, cwd)...)
+			}
+			if len(ls) > 0 {
+				out = ls
+			}
 		case "git":
 			out = f.gitList(args, cwd)
 		case "find", "gfind":
@@ -44,6 +61,19 @@ func (f *finder) lists(pl []stage, cwd string) []listed {
 			}
 		case "grep", "egrep", "fgrep":
 			out = grepList(prog, args, out)
+		}
+	}
+	return out
+}
+
+// listFile returns the watched files a list file names (M37 rule 1), written as the list
+// that made it wrote them: relative to where it ran, here.
+func (f *finder) listFile(t, cwd string) []listed {
+	var out []listed
+	for _, k := range f.match(t, cwd) {
+		if f.meta[k].list {
+			from := f.meta[k].from
+			out = append(out, listed{from, strings.TrimPrefix(f.files[from], strings.TrimSuffix(f.norm(cwd), "/")+"/")})
 		}
 	}
 	return out
@@ -71,11 +101,28 @@ func (f *finder) gitList(args []word, cwd string) []listed {
 	for len(args) > 1 && args[0].text == "-C" {
 		dir, args = f.resolve(args[1].text, dir), args[2:]
 	}
-	if len(args) == 0 || args[0].text != "ls-files" || dir == "" {
+	if len(args) == 0 || dir == "" || args[0].text != "ls-files" && args[0].text != "clean" {
 		return nil
 	}
-	fl, pos, _ := gitFlags(args[1:], " -x --exclude -X --exclude-from ")
-	if !fl["-o"] && !fl["--others"] {
+	clean := args[0].text == "clean"
+	argFlags := " -x --exclude -X --exclude-from "
+	if clean {
+		argFlags = " -e --exclude " // git clean's -x and -X are switches
+	}
+	fl, pos, _ := gitFlags(args[1:], argFlags)
+	prefix := ""
+	switch {
+	case clean && !fl["-n"] && !fl["--dry-run"]:
+		return nil // it deletes; it prints only what it deleted
+	case clean:
+		// git clean -n: untracked files, ignored ones too with -x, only those with -X (M37 rule 2).
+		prefix = "Would remove "
+		fl["--exclude-standard"] = !fl["-x"]
+		fl["--ignored"] = fl["-X"]
+		if fl["-X"] {
+			fl["--exclude-standard"] = true
+		}
+	case !fl["-o"] && !fl["--others"]:
 		return nil
 	}
 	dir = f.norm(dir)
@@ -107,7 +154,7 @@ func (f *finder) gitList(args []word, cwd string) []listed {
 		if takes != nil && (i >= len(takes) || takes[i] == ignored) {
 			continue
 		}
-		out = append(out, listed{k, strings.TrimPrefix(f.files[k], strings.TrimSuffix(dir, "/")+"/")})
+		out = append(out, listed{k, prefix + strings.TrimPrefix(f.files[k], strings.TrimSuffix(dir, "/")+"/")})
 	}
 	return out
 }

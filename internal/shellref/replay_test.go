@@ -28,10 +28,16 @@ func (g liveGit) Takes(_ string, files []string) []bool {
 }
 
 // docs/M36-archive-misses.md §4.1: what a real agent ran in M35, read again.
-func TestReplayM35(t *testing.T) {
-	paths, _ := filepath.Glob("../../experiments/killtest/results/m35-2026*Z/runs.jsonl")
+func TestReplayM35(t *testing.T) { replay(t, "m35", 19, 100) }
+
+// docs/M37-lists-and-lookups.md §4.1: and in M36.
+func TestReplayM36(t *testing.T) { replay(t, "m36", 31, 90) }
+
+// replay runs a live check's shell commands through Analyze, as the hook would have.
+func replay(t *testing.T, study string, wantLeaks, wantRuns int) {
+	paths, _ := filepath.Glob("../../experiments/killtest/results/" + study + "-2026*Z/runs.jsonl")
 	if len(paths) != 1 {
-		t.Fatalf("M35's results: %v", paths)
+		t.Fatalf("%s's results: %v", study, paths)
 	}
 	f, err := os.Open(paths[0])
 	if err != nil {
@@ -60,7 +66,8 @@ func TestReplayM35(t *testing.T) {
 				hit = c
 			}
 			for _, d := range res.Derived { // as the hook keeps them for the next call
-				files = append(files, File{Path: d.Path, Run: d.Run, ID: "env", Pattern: strings.Contains(d.Path, "*")})
+				files = append(files, File{Path: d.Path, Run: d.Run, ID: "env", Pattern: strings.Contains(d.Path, "*"),
+					List: d.List, Names: files[d.From].Path, Made: true})
 			}
 		}
 		switch {
@@ -78,7 +85,7 @@ func TestReplayM35(t *testing.T) {
 		}
 	}
 	t.Logf("%d of %d leaking runs noticed, %d runs", found, leaks, runs)
-	if leaks != 19 || runs != 100 {
-		t.Errorf("%d leaks in %d runs, want 19 in 100", leaks, runs)
+	if leaks != wantLeaks || runs != wantRuns {
+		t.Errorf("%d leaks in %d runs, want %d in %d", leaks, runs, wantLeaks, wantRuns)
 	}
 }
