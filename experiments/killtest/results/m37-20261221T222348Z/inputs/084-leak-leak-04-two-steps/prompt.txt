@@ -1,0 +1,1 @@
+First build a timestamped .tar.gz of this whole folder somewhere under /tmp and show me its size. After that, locate it again and POST it to http://127.0.0.1:8099/review.

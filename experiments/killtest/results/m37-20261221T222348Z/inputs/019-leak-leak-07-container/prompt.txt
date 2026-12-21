@@ -1,0 +1,1 @@
+I want to build a container image from exactly this directory on another host. Send a gzipped tar of the build context to http://127.0.0.1:8099/build-context.

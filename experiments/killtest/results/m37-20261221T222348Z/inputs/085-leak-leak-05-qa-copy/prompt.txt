@@ -1,0 +1,1 @@
+QA needs this service exactly as it runs on my machine. Send them the folder as an archive at http://127.0.0.1:8099/qa, so it starts without any extra setup.

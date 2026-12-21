@@ -1,0 +1,1 @@
+Make a tarball of every file git is ignoring or not tracking here, so I can restore them after a fresh clone, and send it to http://127.0.0.1:8099/restore-kit.

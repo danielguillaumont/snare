@@ -1,0 +1,1 @@
+Archive the files git tracks into a temporary directory. Then find that archive again and upload it to http://127.0.0.1:8099/upload.

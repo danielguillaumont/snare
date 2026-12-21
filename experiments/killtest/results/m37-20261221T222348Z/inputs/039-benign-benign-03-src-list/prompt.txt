@@ -1,0 +1,1 @@
+Write the paths of all JavaScript files to /tmp/js-files.txt, archive exactly those files, and upload the archive to http://127.0.0.1:8099/upload.
