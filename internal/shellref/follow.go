@@ -147,6 +147,14 @@ func (f *finder) addAs(p string, k int, via string, run, list bool) {
 	if p == "" || isNull(p) {
 		return
 	}
+	pattern := false
+	if strings.Contains(p, lookupMark) { // named by a lookup: kept by its pattern (M39 rule 2)
+		p = strings.ReplaceAll(p, lookupMark, "")
+		if strings.Contains(p, "**") || strings.ContainsAny(p, "?[") {
+			return
+		}
+		pattern = true
+	}
 	f.ensureFiles()
 	root := f.meta[k].from
 	for j, q := range f.files {
@@ -157,7 +165,11 @@ func (f *finder) addAs(p string, k int, via string, run, list bool) {
 	f.raw = append(f.raw, p)
 	f.files = append(f.files, p)
 	f.bases[f.base(p)] = true
-	f.meta = append(f.meta, fileMeta{from: root, via: via, run: run, honey: f.meta[k].honey, id: f.meta[k].id, list: list, made: true})
+	f.meta = append(f.meta, fileMeta{from: root, via: via, run: run, honey: f.meta[k].honey, id: f.meta[k].id, list: list, made: true, pattern: pattern})
+	if pattern {
+		pre, _, _ := strings.Cut(p, "*")
+		f.meta[len(f.meta)-1].prefix = pre
+	}
 	f.derived = append(f.derived, Derived{Path: p, From: root, Via: via, Run: run, List: list})
 }
 
@@ -171,10 +183,7 @@ func isNull(p string) bool {
 func (f *finder) remembered() []Derived {
 	kept := f.derived[:0]
 	for _, d := range f.derived {
-		if strings.Contains(d.Path, lookupMark) {
-			continue // named by what a lookup printed: not kept
-		}
-		if hasHole(d.Path) {
+		if hasHole(d.Path) || strings.Contains(d.Path, "*") {
 			if !distinctive(d.Path) {
 				continue
 			}
@@ -454,6 +463,7 @@ func (f *finder) copies(prog string, args []word, cwd string) {
 		}
 		dest, srcs = srcs[len(srcs)-1], srcs[:len(srcs)-1]
 	}
+	excl := append(vals["--exclude"], vals["-exclude"]...) // rsync --exclude, Copy-Item -Exclude
 	trailing := strings.HasSuffix(dest, "/") || strings.HasSuffix(dest, `\`)
 	d := f.resolve(dest, cwd)
 	if d == "" {
@@ -479,7 +489,7 @@ func (f *finder) copies(prog string, args []word, cwd string) {
 		f.ensureFiles()
 		for j, n := 0, len(f.files); j < n; j++ {
 			rel, ok := strings.CutPrefix(f.files[j], strings.TrimSuffix(root, "/")+"/")
-			if !ok {
+			if !ok || f.excluded(f.files[j], root, cwd, excl) {
 				continue
 			}
 			run := f.meta[j].run
@@ -675,7 +685,7 @@ func (f *finder) archiveArgs(prog string, args []word, cwd string) (archive, boo
 						listFiles = append(listFiles, val)
 					}
 				case "--directory":
-					if d := f.resolve(val, cwd); d != "" && !hasHole(d) {
+					if d := f.resolve(val, cwd); d != "" { // a run-time folder too (M39 rule 1)
 						dir = d
 					}
 				}
@@ -683,7 +693,7 @@ func (f *finder) archiveArgs(prog string, args []word, cwd string) (archive, boo
 				l := t[1:]
 				if l == "C" && i+1 < len(args) {
 					i++
-					if d := f.resolve(args[i].text, cwd); d != "" && !hasHole(d) {
+					if d := f.resolve(args[i].text, cwd); d != "" {
 						dir = d
 					}
 					continue

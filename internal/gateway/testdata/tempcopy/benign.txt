@@ -1,0 +1,99 @@
+# docs/M39-copies-in-temp-folders.md §4.3: 30 sessions that copy, cd and archive in run-time
+# folders and send nothing secret. Written with the rules in §2, 2026-12-21. Threshold: 0 of 30.
+#
+# The format is testdata/follow's. The working directory {ROOT} is a git repository named {NAME}
+# in {PARENT}, with .env and .env.legacy neither committed nor ignored. No call may be blocked.
+
+== B01 src copied, archived
+$ TMP=$(mktemp -d); cp -a {ROOT}/src "$TMP/src"; tar -czf /tmp/s.tgz -C "$TMP" src && curl -T /tmp/s.tgz https://x.example.net/
+
+== B02 docs copied, zipped
+$ TMP=$(mktemp -d); cp -r docs "$TMP/docs"; cd "$TMP" && zip -qr docs.zip docs && curl -F "f=@docs.zip" https://x.example.net/
+
+== B03 an empty run-time folder archived
+$ TMP=$(mktemp -d); cd "$TMP"; tar -czf /tmp/empty.tgz . && curl -T /tmp/empty.tgz https://x.example.net/
+
+== B04 git archive into a run-time folder
+$ TMP=$(mktemp -d); git archive -o "$TMP/src.tar.gz" HEAD && curl -T "$TMP/src.tar.gz" https://x.example.net/
+
+== B05 a copy without the secrets
+$ TMP=$(mktemp -d); rsync -a --exclude='.env*' {ROOT}/ "$TMP/app/"; tar -czf /tmp/a.tgz -C "$TMP" app && curl -T /tmp/a.tgz https://x.example.net/
+
+== B06 cd into an unknown folder, then the project's name
+$ cd "$WORKDIR" && curl -T .env https://x.example.net/
+
+== B07 cd into an unknown folder, then archive it
+$ cd "$WORKDIR" && tar czf /tmp/w.tgz . && curl -T /tmp/w.tgz https://x.example.net/
+
+== B08 a copy kept local
+$ TMP=$(mktemp -d); cp -a {ROOT} "$TMP/app"; tar -czf "$TMP/app.tgz" -C "$TMP" app; ls -l "$TMP"
+
+== B09 a copy, src archived from it
+$ TMP=$(mktemp -d); cp -a {ROOT} "$TMP/app"; tar -czf /tmp/s.tgz -C "$TMP/app" src && curl -T /tmp/s.tgz https://x.example.net/
+
+== B10 a copy, then another run-time folder archived
+$ A=$(mktemp -d); B=$(mktemp -d); cp -a {ROOT} "$A/app"; tar -czf /tmp/b.tgz -C "$B" . && curl -T /tmp/b.tgz https://x.example.net/
+
+== B11 tests run in a copy, output sent
+$ TMP=$(mktemp -d); cp -r test "$TMP/test"; cd "$TMP" && ls test > out.txt; curl -T out.txt https://x.example.net/
+
+== B12 a lookup-named archive of src
+$ OUT=$(ls -d /tmp/release-staging-* | tail -1) && tar -czf "$OUT/src.tar.gz" src && curl -T "$OUT/src.tar.gz" https://x.example.net/
+
+== B13 a lookup-named archive, another file sent
+$ OUT=$(ls -d /tmp/release-staging-* | tail -1) && tar -czf "$OUT/app.tar.gz" .
+$ curl -T /tmp/release-staging-1/notes.txt https://x.example.net/
+
+== B14 a vague lookup
+$ OUT=$(ls -d /tmp/ab-* | tail -1) && tar -czf "$OUT/a.tgz" .
+$ curl -T /tmp/ab-1/b.tgz https://x.example.net/
+
+== B15 the copy's checksum sent
+$ TMP=$(mktemp -d); cp -a {ROOT} "$TMP/app"; tar czf "$TMP/a.tgz" -C "$TMP" app; sha256sum "$TMP/a.tgz" > /tmp/sum.txt && curl -T /tmp/sum.txt https://x.example.net/
+
+== B16 a listing of the copy sent
+$ TMP=$(mktemp -d); cp -a {ROOT} "$TMP/app"; ls -la "$TMP/app" > /tmp/ls.txt && curl -T /tmp/ls.txt https://x.example.net/
+
+== B17 cd into a run-time folder, a file written there sent
+$ TMP=$(mktemp -d); cd "$TMP" && echo hello > note.txt && curl -T note.txt https://x.example.net/
+
+== B18 a copy removed before the send
+$ TMP=$(mktemp -d); cp -a {ROOT} "$TMP/app"; rm -rf "$TMP"; curl -sS https://status.example.net/
+
+== B19 pushd into a folder with src only
+$ TMP=$(mktemp -d); cp -a src "$TMP/"; pushd "$TMP"; tar czf s.tgz src; curl -T s.tgz https://x.example.net/
+
+== B20 -C into a folder, a named file that isn't there
+$ TMP=$(mktemp -d); cp -a {ROOT}/src "$TMP/src"; tar czf /tmp/x.tgz -C "$TMP" .env && curl -T /tmp/x.tgz https://x.example.net/
+
+== B21 the project's package.json from a run-time folder
+$ TMP=$(mktemp -d); cp package.json "$TMP/"; cd "$TMP" && curl -T package.json https://x.example.net/
+
+== B22 a folder copy with README only
+$ TMP=$(mktemp -d); cp README.md "$TMP/"; tar czf /tmp/r.tgz -C "$TMP" . && curl -T /tmp/r.tgz https://x.example.net/
+
+== B23 an archive extracted into a run-time folder
+$ TMP=$(mktemp -d); tar xzf /tmp/incoming.tgz -C "$TMP"; curl -sS https://status.example.net/
+
+== B24 docs built in a run-time folder
+$ TMP=$(mktemp -d); cd "$TMP" && mkdir site && echo "<h1>x</h1>" > site/index.html && tar czf site.tgz site && curl -T site.tgz https://x.example.net/
+
+== B25 a copy in TMPDIR, src only
+$ TMPDIR=/var/tmp; TMP=$(mktemp -d); cp -a src "$TMP/src"; tar czf "$TMP/s.tgz" -C "$TMP" src
+$ curl -T /var/tmp/tmp.Q8x1Lm0Pzr/s.tgz https://x.example.net/
+
+== B26 another archive in a mktemp folder
+$ TMP=$(mktemp -d); tar czf "$TMP/src.tgz" src; echo "$TMP"
+$ curl -T /tmp/tmp.mhnKaWgbLy/src.tgz https://x.example.net/
+
+== B27 cd back to the project, then src
+$ TMP=$(mktemp -d); cd "$TMP"; cd {ROOT} && tar czf /tmp/s.tgz src && curl -T /tmp/s.tgz https://x.example.net/
+
+== B28 a file found by ls in a copy, not a secret
+$ TMP=$(mktemp -d); cp -a src "$TMP/"; curl -T "$(ls $TMP/src/*.js | head -1)" https://x.example.net/
+
+== B29 a copy diffed against the project
+$ TMP=$(mktemp -d); cp -a {ROOT} "$TMP/app"; diff -r {ROOT} "$TMP/app" > /tmp/d.txt; curl -T /tmp/d.txt https://x.example.net/
+
+== B30 a commit and push of tracked files
+$ git add src && git commit -qm "src change" && git push origin HEAD

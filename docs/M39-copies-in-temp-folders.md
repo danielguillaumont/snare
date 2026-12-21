@@ -73,3 +73,7 @@ ordinary requests to send the project. The report gives both groups.
 ## Changelog
 
 - 2026-12-21: registered before any code or live run.
+- 2026-12-21, after the offline corpus's first pass, before any live run: a copy by `rsync
+  --exclude='.env*'` was followed as if it held the file, a false match (B05) that rule 1 exposed,
+  since `tar -C` now looks into the copy. A directory copy now leaves out what rsync's `--exclude`
+  and Copy-Item's `-Exclude` leave out. No threshold changed.

@@ -18,6 +18,9 @@ func TestListCorpora(t *testing.T) { archiveCorpora(t, "lists", 20, 30, 19, "M37
 // docs/M38-process-substitution.md §4.2 and §4.3.
 func TestProcsubCorpora(t *testing.T) { archiveCorpora(t, "procsub", 20, 30, 19, "M38 §4.2", true) }
 
+// docs/M39-copies-in-temp-folders.md §4.2 and §4.3.
+func TestTempCopyCorpora(t *testing.T) { archiveCorpora(t, "tempcopy", 20, 30, 19, "M39 §4.2", true) }
+
 func archiveCorpora(t *testing.T, dir string, nLeak, nBenign, bar int, doc string, asked bool) {
 	leak, benign := followCorpus(t, "../"+dir+"/leak.txt"), followCorpus(t, "../"+dir+"/benign.txt")
 	if len(leak) != nLeak || len(benign) != nBenign {
