@@ -86,10 +86,12 @@ what didn't work: [docs/FINDINGS.md](docs/FINDINGS.md).
   [M35](docs/M35-live-check.md#results), 25 of 29 after the first fixes
   ([M36](docs/M36-archive-misses.md#results)), 29 of 32 after the second
   ([M37](docs/M37-lists-and-lookups.md#results)), 30 of 36 after the third
-  ([M38](docs/M38-process-substitution.md#results)), **and 27 of 27 after the fourth** (CI
-  87.5–100%), each time on new prompts ([M39](docs/M39-copies-in-temp-folders.md#results)). In
-  the default mode 1 of 30 runs still leaked, through an archiver inside a shell `if`, and guard
-  matched 4 runs that had deleted the file from a copy before sending it. A script already
+  ([M38](docs/M38-process-substitution.md#results)), 27 of 27 after the fourth
+  ([M39](docs/M39-copies-in-temp-folders.md#results)), **and 39 of 40 after the fifth** (CI
+  87.1–99.6%), each time on new prompts ([M40](docs/M40-keywords-and-removals.md#results)). In
+  M40, for the first time, no run leaked in the default mode (0 of 30). But guard matched 4 of 20
+  benign runs that had removed `.env` from a copy with `find -exec rm` or `xargs rm`, which it
+  doesn't follow yet. A script already
   on disk, or a path built at run time, is not. Malware that reads `.env` itself never reaches a
   hook ([M24](docs/M24-proof.md#results)).
 - **Answer-only injections are invisible.** If the agent never touches anything, nothing trips.

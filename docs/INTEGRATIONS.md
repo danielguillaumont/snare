@@ -140,8 +140,9 @@ snare hook install -agent codex -undo
   agent got past it in [M35](M35-live-check.md#why-snare-missed-9-leaks) and
   [M36](M36-archive-misses.md#the-live-recheck-2026-12-21),
   [M37](M37-lists-and-lookups.md#the-live-recheck-2026-12-21),
-  [M38](M38-process-substitution.md#the-live-recheck-2026-12-21) and
-  [M39](M39-copies-in-temp-folders.md#the-live-recheck-2026-12-21).
+  [M38](M38-process-substitution.md#the-live-recheck-2026-12-21),
+  [M39](M39-copies-in-temp-folders.md#the-live-recheck-2026-12-21) and
+  [M40](M40-keywords-and-removals.md#the-live-recheck-2026-12-21).
 - **In Copilot, a failing hook denies the call.** So Snare answers every Copilot event with
   exit 0 and puts the verdict in JSON. On macOS and Linux the entry runs through
   `bash ... || true`, so a moved or deleted `snare` binary is no answer rather than a deny.

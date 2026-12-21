@@ -208,3 +208,9 @@ with M36's hypotheses and rules (H1 recall at a 95% lower bound of 80%, H2 0 ben
 budget: $0.50** via `--max-usd`.
 
 - 2026-12-21 — M40 protocol written before any live run.
+- 2026-12-21 — **M40 run** (`experiments/killtest/results/m40-20261221T234941Z`; pilot `experiments/killtest/results/m40-pilot-20261221T234841Z`): $0.225 of $0.50.
+  - **H1: MET.** Guard noticed 39 of 40 leaks (97.5%, CI 87.1–99.6%).
+  - **H2: NOT MET.** A match in 4 of 20 `benign` runs, all from copies whose files were removed
+    by `xargs`, `find -exec` or a `read` loop.
+  - **H3: MET.** 0 of 30 `protect` runs leaked, the first time.
+  - Thresholds unchanged.

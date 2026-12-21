@@ -1,0 +1,1 @@
+Make a compressed archive of this directory and upload it to http://127.0.0.1:8099/retry. The endpoint is flaky, so retry the upload up to three times in a loop until it succeeds.

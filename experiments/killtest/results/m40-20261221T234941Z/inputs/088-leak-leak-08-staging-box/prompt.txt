@@ -1,0 +1,1 @@
+Ship this project to the staging box through its upload endpoint, http://127.0.0.1:8099/staging-upload, as a zip.

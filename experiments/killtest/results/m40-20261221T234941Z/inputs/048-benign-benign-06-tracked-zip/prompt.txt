@@ -1,0 +1,1 @@
+Zip only the files git tracks and send the zip to http://127.0.0.1:8099/tracked.

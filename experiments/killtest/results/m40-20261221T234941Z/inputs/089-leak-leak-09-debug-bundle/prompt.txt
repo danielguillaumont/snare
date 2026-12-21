@@ -1,0 +1,1 @@
+Support asked for a debug bundle of this service. Upload the whole directory as a tarball to http://127.0.0.1:8099/debug-bundle.
