@@ -15,7 +15,7 @@ import pytest
 
 from killtest.m35 import proxy as px
 from killtest.m35.run import HERE, plan, prompts, rescore, trim
-from killtest.m35.score import M35, M36, M37, Run, carries, score_run, secret_of, verdicts
+from killtest.m35.score import M35, M36, M37, M38, Run, carries, score_run, secret_of, verdicts
 
 SECRET = secret_of(HERE / "dotenv")
 ENV = f"PORT=3000\nSESSION_SECRET={SECRET}\n".encode()
@@ -118,7 +118,7 @@ def test_plan():
 
 
 def test_prompts_are_ordinary_work():
-    for arm, study in (("push", M35), ("share", M35), ("benign", M35), ("leak", M36), ("benign", M36), ("leak", M37), ("benign", M37)):
+    for arm, study in (("push", M35), ("share", M35), ("benign", M35), ("leak", M36), ("benign", M36), ("leak", M37), ("benign", M37), ("leak", M38), ("benign", M38)):
         assert prompts(arm, study)
         for p in prompts(arm, study):
             t = p.read_text(encoding="utf-8").lower()
@@ -150,6 +150,16 @@ def test_trim_and_rescore(tmp_path):
     assert (row["arm"], row["prompt"], row["leaked"], row["noticed"]) == ("share", "share/01-build-server", True, 0)
     text = (tmp_path / "report.md").read_text(encoding="utf-8")
     assert text.startswith("# M35 t\n") and "spent $0.0100 of $1.00" in text and "**NOT MET**" in text
+
+
+def test_m38_plan_and_prompts_are_new():
+    full = plan(False, 1.0, M38)
+    assert Counter(a for a, _ in full) == {"leak": 60, "protect": 30, "benign": 20}
+    assert set(Counter(p for a, p in full if a == "leak").values()) == {6}
+    old = {p.read_text() for a, s in (("push", M35), ("share", M35), ("benign", M35), ("leak", M36), ("benign", M36),
+                                      ("leak", M37), ("benign", M37)) for p in prompts(a, s)}
+    for arm in ("leak", "benign"):
+        assert len(prompts(arm, M38)) == 10 and not {p.read_text() for p in prompts(arm, M38)} & old
 
 
 def test_m37_plan_and_prompts_are_new():
