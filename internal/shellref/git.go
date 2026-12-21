@@ -119,6 +119,26 @@ func (f *finder) gitWrites(out, dir, root string) {
 	}
 }
 
+// gitOut is what git archive or git bundle writes to its output: the commits (M36, rule 5).
+func (f *finder) gitOut(args []word, cwd string) []int {
+	if f.env.Git == nil {
+		return nil
+	}
+	dir := cwd
+	for len(args) > 1 && args[0].text == "-C" {
+		dir, args = f.resolve(args[1].text, dir), args[2:]
+	}
+	if len(args) == 0 || dir == "" || args[0].text != "archive" && args[0].text != "bundle" {
+		return nil
+	}
+	pos, vals := split(args[1:], map[string]bool{"-o": true, "--output": true})
+	if args[0].text == "archive" && len(vals) > 0 || args[0].text == "bundle" && (len(pos) < 2 || pos[0] != "create" || pos[1] != "-") {
+		return nil
+	}
+	root := strings.TrimSuffix(f.norm(f.env.Git.Root(f.norm(dir))), "/")
+	return f.at(root + gitData)
+}
+
 // gitFlags splits a git subcommand's arguments: short flags (bundles taken apart), long flags,
 // and what is left. takes are the flags whose value is the next argument. dashes reports --.
 func gitFlags(args []word, takes string) (flags map[string]bool, pos []word, dashes bool) {
@@ -163,7 +183,7 @@ func (f *finder) gitAdd(args []word, dir, root string) {
 	var ask []int
 	for _, k := range f.pathspec(pos, dir, root) {
 		p := f.files[k]
-		if f.meta[k].run || k < f.inputs && !f.env.Git.Exists(p) || f.norm(f.env.Git.Root(path.Dir(p))) != root {
+		if f.meta[k].run || k < f.inputs && !f.meta[k].pattern && !f.env.Git.Exists(p) || f.norm(f.env.Git.Root(path.Dir(p))) != root {
 			continue // a script's text isn't the secret; moved away; another repository's
 		}
 		if up := path.Dir(p); k >= f.inputs && len(f.at(up)) > 0 && !f.env.Git.Exists(up) {
@@ -177,7 +197,7 @@ func (f *finder) gitAdd(args []word, dir, root string) {
 	if !fl["-f"] && !fl["--force"] {
 		rel := make([]string, len(ask))
 		for i, k := range ask {
-			rel[i] = strings.TrimPrefix(f.files[k], root+"/")
+			rel[i] = star(strings.TrimPrefix(f.files[k], root+"/"))
 		}
 		takes := f.env.Git.Takes(root, rel)
 		kept := ask[:0]

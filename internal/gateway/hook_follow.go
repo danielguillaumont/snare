@@ -207,7 +207,8 @@ func (h *Hook) refs(p hookPayload) refFound {
 		}
 		{
 			if i, ok := ids[d.From]; ok {
-				files = append(files, shellref.File{Path: d.Path, Honey: h.Cfg.Files[i].Kind == FileHoney, Run: d.Run})
+				files = append(files, shellref.File{Path: d.Path, Honey: h.Cfg.Files[i].Kind == FileHoney, Run: d.Run,
+					Pattern: strings.Contains(d.Path, "*")})
 				origin, sentPath, made = append(origin, i), append(sentPath, d.Path), append(made, d.Via)
 			}
 		}

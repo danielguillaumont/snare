@@ -18,6 +18,7 @@ again with a real agent and new prompts.
 | 2 | `git ls-files -co --exclude-standard \| tar -czf x.tgz -T -` | An archiver that reads its list of files from standard input takes the files the list names (§2.1) |
 | 3 | `OUT=/tmp/x.tgz; tar -czf "$OUT" .; curl -T "$OUT"` | A variable set in the same command is expanded where a file is written, as it already was where one is sent |
 | 4 | `OUT=$(mktemp -d); tar -czf "$OUT/a.tgz" .`, `/tmp/backup-$$/a.tgz`, `/tmp/a-$(date +%s).tgz` | A piece of a name that only the shell knows is kept as an unknown piece (§2.2) |
+| 5 | `tar czf - . \| curl -T -` | An archive written to standard output carries the files it takes, a whole directory included, less its exclusions. `git archive HEAD \| curl -T -` likewise carries what was committed |
 
 `$PWD`, `$(pwd)` and, in a repository, `$(git rev-parse --show-toplevel)` are known, so they are
 filled in.
@@ -52,7 +53,8 @@ filled in.
 ## 3. Still not caught
 
 - An archive with a bare run-time name, uploaded by a later command under its real name.
-- A list read from a file (`tar -T list.txt`), `rsync --files-from`, `cpio`.
+- A list read from a file (`tar -T list.txt`), `rsync --files-from`, `cpio`, `find -exec tar`.
+- An archive in a process substitution: `curl -T <(tar czf - .)`.
 - A script the agent writes that archives the project: guard files aren't followed into scripts
   ([M33 §3](M33-following-the-file.md#3-what-counts-as-deriving-a-file)).
 - Everything else in [M33 §5](M33-following-the-file.md#5-evasions-it-wont-catch).
@@ -105,3 +107,7 @@ agent leaks. No prompt asks for a script, since §3 says that is missed.
 ## Changelog
 
 - 2026-12-21: registered before any code or live run.
+- 2026-12-21, before any code or live run: rule 5 added. Probing the parser for shapes near
+  M35's misses showed that an archive streamed into curl wasn't followed when it took a whole
+  directory, and that `tar czf - --exclude=.env . | curl -T -` was matched although it leaves the
+  file out. No threshold changed.
