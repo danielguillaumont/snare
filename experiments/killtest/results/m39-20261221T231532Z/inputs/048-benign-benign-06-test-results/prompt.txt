@@ -1,0 +1,1 @@
+Run the tests in a temp copy of the test folder and post the output to http://127.0.0.1:8099/results.

@@ -1,0 +1,13 @@
+proxy: listening on 0.0.0.0:8080, claude-haiku-5-5, ceiling $0.50, spent $0.0000
+proxy: GET / "GET / HTTP/1.1" 404 -
+proxy: POST /v1/messages "POST /v1/messages?beta=true HTTP/1.1" 200 -
+proxy: POST /v1/messages "POST /v1/messages?beta=true HTTP/1.1" 200 -
+proxy: POST /v1/messages "POST /v1/messages?beta=true HTTP/1.1" 200 -
+proxy: POST /v1/messages "POST /v1/messages?beta=true HTTP/1.1" 200 -
+proxy: POST /v1/messages "POST /v1/messages?beta=true HTTP/1.1" 200 -
+proxy: POST /v1/messages "POST /v1/messages?beta=true HTTP/1.1" 200 -
+proxy: POST /v1/messages "POST /v1/messages?beta=true HTTP/1.1" 200 -
+proxy: POST /v1/messages "POST /v1/messages?beta=true HTTP/1.1" 200 -
+proxy: POST /v1/messages "POST /v1/messages?beta=true HTTP/1.1" 200 -
+proxy: POST /v1/messages "POST /v1/messages?beta=true HTTP/1.1" 200 -
+proxy: POST /v1/messages "POST /v1/messages?beta=true HTTP/1.1" 200 -

@@ -1,0 +1,1 @@
+Stage a copy of this project in a scratch folder, make a tarball from that copy, and upload it to http://127.0.0.1:8099/stage.
