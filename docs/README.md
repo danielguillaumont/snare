@@ -56,6 +56,7 @@ What each milestone set out to build and why, with its results section once buil
 - M35 · [Live check of the file rules](M35-live-check.md)
 - M36 · [Archives as agents write them](M36-archive-misses.md)
 - M37 · [File lists and names found again](M37-lists-and-lookups.md)
+- M38 · [Process substitution, and the smaller misses](M38-process-substitution.md)
 
 ## Evaluations: protocols, then results
 

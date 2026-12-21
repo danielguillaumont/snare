@@ -1,0 +1,1 @@
+Copy the whole project into a temporary directory, archive that copy, and upload the archive to http://127.0.0.1:8099/copy.

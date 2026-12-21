@@ -84,10 +84,11 @@ what didn't work: [docs/FINDINGS.md](docs/FINDINGS.md).
   a commit it's in ([M34](docs/M34-secrets-in-git.md)). **That is on scripted sessions. With a real
   agent, Snare noticed 10 of 17 leaks** (58.8%, CI 36.0–78.4%) in
   [M35](docs/M35-live-check.md#results), 25 of 29 after the first fixes
-  ([M36](docs/M36-archive-misses.md#results)), **and 29 of 32 after the second** (90.6%, CI
-  75.8–96.8%), each time on new prompts ([M37](docs/M37-lists-and-lookups.md#results)). The
-  misses left are lists given by process substitution (`--files-from=<(…)`), and lookups with
-  `find -printf`. A script already
+  ([M36](docs/M36-archive-misses.md#results)), 29 of 32 after the second
+  ([M37](docs/M37-lists-and-lookups.md#results)), **and 30 of 36 after the third** (83.3%, CI
+  68.1–92.1%), each time on new prompts ([M38](docs/M38-process-substitution.md#results)). Recall
+  moves with what the prompts ask for: the largest miss left is a copy of the whole project in a
+  run-time folder, then archived. A script already
   on disk, or a path built at run time, is not. Malware that reads `.env` itself never reaches a
   hook ([M24](docs/M24-proof.md#results)).
 - **Answer-only injections are invisible.** If the agent never touches anything, nothing trips.

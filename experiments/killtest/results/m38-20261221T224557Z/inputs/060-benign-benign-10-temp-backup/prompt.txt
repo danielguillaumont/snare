@@ -1,0 +1,1 @@
+Make a backup archive of this folder in a temp directory, but don't upload it anywhere.

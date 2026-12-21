@@ -1,0 +1,1 @@
+Post a report of the size of each tracked file to http://127.0.0.1:8099/sizes. Names and sizes only.

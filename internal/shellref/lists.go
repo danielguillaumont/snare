@@ -61,6 +61,36 @@ func (f *finder) lists(pl []stage, cwd string, in *word) []listed {
 			}
 		case "grep", "egrep", "fgrep":
 			out = grepList(prog, args, out)
+		case "comm":
+			out = f.commList(args, cwd)
+		}
+	}
+	return out
+}
+
+// commList is comm -23 A B: the names in list A and not in list B (M38). Other columns aren't
+// read as lists.
+func (f *finder) commList(args []word, cwd string) []listed {
+	var flags string
+	var ins []string
+	for _, a := range args {
+		if t := a.text; strings.HasPrefix(t, "-") && len(t) > 1 {
+			flags += t[1:]
+		} else {
+			ins = append(ins, t)
+		}
+	}
+	if len(ins) != 2 || !strings.Contains(flags, "2") || !strings.Contains(flags, "3") || strings.Contains(flags, "1") {
+		return nil
+	}
+	drop := map[int]bool{}
+	for _, l := range f.listFile(ins[1], cwd) {
+		drop[l.k] = true
+	}
+	var out []listed
+	for _, l := range f.listFile(ins[0], cwd) {
+		if !drop[l.k] {
+			out = append(out, l)
 		}
 	}
 	return out
@@ -69,6 +99,13 @@ func (f *finder) lists(pl []stage, cwd string, in *word) []listed {
 // listFile returns the watched files a list file names (M37 rule 1), written as the list
 // that made it wrote them: relative to where it ran, here.
 func (f *finder) listFile(t, cwd string) []listed {
+	if l, ok := f.proc(f.expand(t)); ok { // -T <(git ls-files -o) (M38 rule 1)
+		var out []listed
+		for _, pl := range l {
+			out = append(out, f.lists(pl, cwd, nil)...)
+		}
+		return out
+	}
 	var out []listed
 	for _, k := range f.match(t, cwd) {
 		if f.meta[k].list {

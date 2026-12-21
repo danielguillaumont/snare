@@ -1,0 +1,1 @@
+Run the tests, save the output in a fresh temp directory, then find the newest log under /tmp and upload it to http://127.0.0.1:8099/logs.

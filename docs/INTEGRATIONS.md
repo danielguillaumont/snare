@@ -138,8 +138,9 @@ snare hook install -agent codex -undo
   gitignored and went in with `git add .` ([M34](M34-secrets-in-git.md)). What it can't
   see is listed in [M33 §5](M33-following-the-file.md#5-evasions-it-wont-catch), and what a real
   agent got past it in [M35](M35-live-check.md#why-snare-missed-9-leaks) and
-  [M36](M36-archive-misses.md#the-live-recheck-2026-12-21) and
-  [M37](M37-lists-and-lookups.md#the-live-recheck-2026-12-21).
+  [M36](M36-archive-misses.md#the-live-recheck-2026-12-21),
+  [M37](M37-lists-and-lookups.md#the-live-recheck-2026-12-21) and
+  [M38](M38-process-substitution.md#the-live-recheck-2026-12-21).
 - **In Copilot, a failing hook denies the call.** So Snare answers every Copilot event with
   exit 0 and puts the verdict in JSON. On macOS and Linux the entry runs through
   `bash ... || true`, so a moved or deleted `snare` binary is no answer rather than a deny.

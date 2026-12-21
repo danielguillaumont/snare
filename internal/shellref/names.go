@@ -8,6 +8,8 @@ package shellref
 import (
 	"path"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -17,6 +19,8 @@ const (
 	// lookupMark starts a name the shell looked up: $(ls GLOB | head -1) (M37 rule 3). The
 	// glob after it matches remembered files only.
 	lookupMark = "\x03"
+	// procMark brackets the number of a process substitution, <(…) (M38 rule 1).
+	procMark = "\x04"
 )
 
 func hole(name string) string {
@@ -32,10 +36,10 @@ func hasHole(t string) bool { return strings.Contains(t, holeOpen) }
 
 // noMarkers takes marker bytes out of a command, so its text can't forge one.
 func noMarkers(cmd string) string {
-	if !strings.ContainsAny(cmd, holeOpen+holeClose+lookupMark) {
+	if !strings.ContainsAny(cmd, holeOpen+holeClose+lookupMark+procMark) {
 		return cmd
 	}
-	return strings.NewReplacer(holeOpen, " ", holeClose, " ", lookupMark, " ").Replace(cmd)
+	return strings.NewReplacer(holeOpen, " ", holeClose, " ", lookupMark, " ", procMark, " ").Replace(cmd)
 }
 
 // star writes each unknown piece as *.
@@ -56,9 +60,13 @@ func star(p string) string {
 // distinctive reports whether a path with unknown pieces is worth remembering: each element
 // that holds one keeps at least 4 other characters, its extension aside.
 func distinctive(p string) bool {
-	for _, el := range strings.Split(star(p), "/") {
+	els := strings.Split(star(p), "/")
+	for i, el := range els {
 		if !strings.Contains(el, "*") {
 			continue
+		}
+		if el == "tmp.*" && i < len(els)-1 && !strings.Contains(els[len(els)-1], "*") {
+			continue // mktemp's own folder, with a named file in it (M38 rule 3)
 		}
 		el = strings.ReplaceAll(el, "*", "")
 		if i := strings.LastIndex(strings.TrimSuffix(el, ".gz"), "."); i >= 0 {
@@ -107,7 +115,12 @@ func (f *finder) fill(w word, cwd, name string) string {
 			pos = w.holes[i]
 		}
 		b.WriteString(w.text[at:pos])
-		b.WriteString(f.output(s, cwd, name))
+		if slices.Contains(w.procs, i) {
+			b.WriteString(procMark + strconv.Itoa(len(f.procs)) + procMark)
+			f.procs = append(f.procs, s)
+		} else {
+			b.WriteString(f.output(s, cwd, name))
+		}
 		at = pos
 	}
 	b.WriteString(w.text[at:])
@@ -156,6 +169,24 @@ func (f *finder) output(l list, cwd, name string) string {
 				}
 				return t[:i] + hole(name) + strings.TrimLeft(t[i:], "X")
 			}
+			// No template: GNU's tmp.XXXXXXXXXX, in -p DIR, --tmpdir=DIR, $TMPDIR or /tmp (M38 rule 3).
+			dir := "/tmp"
+			if v, ok := f.vars["TMPDIR"]; ok && strings.HasPrefix(v, "/") {
+				dir = v
+			}
+			for i, a := range args {
+				switch t := f.expand(a.text); {
+				case t == "-p" && i+1 < len(args):
+					dir = f.expand(args[i+1].text)
+				case strings.HasPrefix(t, "--tmpdir="):
+					dir = t[len("--tmpdir="):]
+				case !strings.HasPrefix(t, "-") && (i == 0 || args[i-1].text != "-p"):
+					return hole(name) // a template without X's
+				}
+			}
+			if strings.HasPrefix(dir, "/") && !strings.ContainsAny(dir, "$%"+holeOpen) {
+				return strings.TrimSuffix(dir, "/") + "/tmp." + hole(name)
+			}
 		}
 	}
 	return hole(name)
@@ -167,12 +198,18 @@ func (f *finder) lookup(l list) string {
 	if len(l) != 1 || len(l[0]) == 0 {
 		return ""
 	}
+	stripped := false // a cut or awk that keeps only the path (M38 rule 2)
 	for _, st := range l[0][1:] {
 		if st.group != nil {
 			return ""
 		}
-		switch prog, _ := command(st.words); prog {
+		switch prog, args := command(st.words); prog {
 		case "head", "tail", "sort", "grep", "egrep", "fgrep":
+		case "cut", "awk":
+			if !keepsPath(prog, args) {
+				return ""
+			}
+			stripped = true
 		default:
 			return ""
 		}
@@ -202,7 +239,7 @@ func (f *finder) lookup(l list) string {
 			return "" // lists what is in it: names, not paths
 		}
 	case "find", "gfind":
-		dir, name := "", ""
+		dir, name, pat, format := "", "", "", ""
 		for i := 0; i < len(args); i++ {
 			t := args[i].text
 			switch {
@@ -212,6 +249,15 @@ func (f *finder) lookup(l list) string {
 				}
 				i++
 				name = args[i].text
+			case (t == "-path" || t == "-wholename") && i+1 < len(args):
+				if pat != "" {
+					return ""
+				}
+				i++
+				pat = args[i].text
+			case t == "-printf" && i+1 < len(args):
+				i++
+				format = args[i].text
 			case t == "-type" || t == "-maxdepth" || t == "-mindepth" || t == "-newer" || t == "-mmin" || t == "-mtime":
 				i++
 			case t == "-print" || t == "-print0":
@@ -223,10 +269,24 @@ func (f *finder) lookup(l list) string {
 				return ""
 			}
 		}
-		if dir == "" || name == "" || strings.Contains(name, "/") {
+		// -printf prints the path only if its format ends with %p, and alone unless cut or
+		// awk takes the rest off.
+		if format != "" {
+			lead, ok := strings.CutSuffix(strings.TrimSuffix(format, `\n`), "%p")
+			if !ok || lead != "" && !stripped || strings.Contains(lead, "%p") {
+				return ""
+			}
+		} else if stripped {
 			return ""
 		}
-		g = strings.TrimSuffix(dir, "/") + "/**/" + name
+		switch {
+		case pat != "":
+			g = pat // its * taken within one element, as remembered paths are
+		case dir == "" || name == "" || strings.Contains(name, "/"):
+			return ""
+		default:
+			g = strings.TrimSuffix(dir, "/") + "/**/" + name
+		}
 	default:
 		return ""
 	}
@@ -235,6 +295,20 @@ func (f *finder) lookup(l list) string {
 		return ""
 	}
 	return g
+}
+
+// keepsPath tells whether a cut or awk stage keeps the path from "%T@ %p": the fields from the
+// second on, the last, or the second.
+func keepsPath(prog string, args []word) bool {
+	var a []string
+	for _, w := range args {
+		a = append(a, w.text)
+	}
+	s := strings.Join(a, " ")
+	if prog == "awk" {
+		return s == "{print $NF}" || s == "{print $2}" || s == "{ print $NF }" || s == "{ print $2 }"
+	}
+	return s == "-d  -f2-" || s == "-d  -f 2-" || s == "-f2- -d " || s == "-d -f2-"
 }
 
 // maxElem is the longest file name most file systems allow.
@@ -304,6 +378,18 @@ func elemOverlap(a, b string, pattern bool) bool {
 		return ok
 	}
 	return at(0, 0)
+}
+
+// proc returns the process substitution t is, if it is one: "<(…)" alone.
+func (f *finder) proc(t string) (list, bool) {
+	if len(t) < 3 || !strings.HasPrefix(t, procMark) || !strings.HasSuffix(t, procMark) {
+		return nil, false
+	}
+	n, err := strconv.Atoi(t[1 : len(t)-1])
+	if err != nil || n < 0 || n >= len(f.procs) {
+		return nil, true
+	}
+	return f.procs[n], true
 }
 
 var unknownVar = regexp.MustCompile(`\$(\{[^{}$]*\}|env:\w+|\w+)`)

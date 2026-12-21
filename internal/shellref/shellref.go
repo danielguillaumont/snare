@@ -79,6 +79,7 @@ type word struct {
 	text   string
 	subs   []list
 	holes  []int // where in text each of subs was (M36)
+	procs  []int // which of subs are <(…), a file of what they print (M38)
 	filled bool  // text has its substitutions back in it
 	quoted bool  // had quotes: a here-document delimiter written so turns substitutions off
 }
@@ -177,7 +178,7 @@ func (p *parser) list(closer byte) list {
 			} else {
 				endStage()
 			}
-		case c == '<':
+		case c == '<' && p.peek(1) != '(':
 			switch {
 			case strings.HasPrefix(p.s[p.i:], "<<<"):
 				p.i += 3
@@ -247,6 +248,11 @@ func (p *parser) word() word {
 	for p.i < len(p.s) {
 		c := p.s[p.i]
 		switch {
+		case c == '<' && p.peek(1) == '(':
+			// <(…): a file holding what the list prints (M38 rule 1).
+			p.i += 2
+			w.procs = append(w.procs, len(w.subs))
+			w.holes, w.subs = append(w.holes, b.Len()), append(w.subs, p.list(')'))
 		case strings.IndexByte(" \t\r\n;&|<>", c) >= 0:
 			w.text = b.String()
 			return w
@@ -381,6 +387,7 @@ type finder struct {
 	bases   map[string]bool // the files' last elements, to reject most words cheaply
 	meta    []fileMeta      // per file in raw: its source, and how it was made
 	vars    map[string]string
+	procs   []list // the process substitutions met so far: procMark n procMark names procs[n]
 	cwd     string // where the stage being read runs: $PWD
 	pats    bool   // a file passed in is a pattern (M36 §2.2)
 	seen    map[int]bool
@@ -810,6 +817,13 @@ func (f *finder) match(t, cwd string) []int {
 		return nil
 	}
 	t = f.expand(t)
+	if l, ok := f.proc(t); ok { // <(…) read as a file: what it prints
+		if len(l) == 0 {
+			return nil
+		}
+		pl := l[len(l)-1]
+		return f.emits(pl, len(pl)-1, cwd)
+	}
 	if strings.Contains(t, lookupMark) {
 		return f.lookedUp(strings.ReplaceAll(t, lookupMark, ""), cwd)
 	}
