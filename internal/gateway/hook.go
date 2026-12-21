@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -583,7 +584,10 @@ func lockFile(path string) (func(), bool) {
 			os.Remove(path)
 			continue
 		}
-		if !errors.Is(err, os.ErrExist) || time.Now().After(deadline) {
+		// Windows answers "access denied", not "exists", for a lock another process is just
+		// deleting: that is a busy lock too.
+		busy := errors.Is(err, os.ErrExist) || runtime.GOOS == "windows" && errors.Is(err, os.ErrPermission)
+		if !busy || time.Now().After(deadline) {
 			return func() {}, false
 		}
 		time.Sleep(5 * time.Millisecond)

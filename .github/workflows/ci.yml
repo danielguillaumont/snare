@@ -35,7 +35,7 @@ jobs:
       - run: go test -count=1 ./internal/solo ./internal/alert
       - run: go test -count=1 -v -run "TestSoloEndToEnd|TestSoloRelayEndToEnd|TestStatusNotVerified|TestHookEndToEnd|TestInitInstallsHook|TestSoloAgentsEndToEnd|TestCopilotHookCLI" ./cmd/snare
       # The time M33 adds to a hook check, on each system (docs/M33-following-the-file.md §7.7).
-      - run: go test -count=1 -v -run TestFollowCost ./internal/gateway
+      - run: go test -count=1 -v -run "TestFollowCost|TestGit" ./internal/gateway
         env:
           SNARE_TIMING: "1"
 

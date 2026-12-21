@@ -86,6 +86,11 @@ func (h *Hook) guardRef(p hookPayload, files []WatchedFile, copies []string, pro
 	}
 	tool := contextSafe(p.ToolName)
 	which := strings.Join(names, ", ")
+	if strings.HasSuffix(filepath.ToSlash(copied), "/.git") && (prog == "git" || prog == "gh") {
+		return h.guardDecide(p, names,
+			fmt.Sprintf("Snare: this %s call pushes a commit that contains your secrets file %s, with %s. Allow it to run?", tool, which, prog),
+			fmt.Sprintf("Snare blocked this %s call: it pushes a commit that contains the secrets file %s, with %s.", tool, which, prog))
+	}
 	if copied != "" {
 		return h.guardDecide(p, names,
 			fmt.Sprintf("Snare: this %s call sends %s, a copy of your secrets file %s, with %s. Allow it to run?", tool, copied, which, prog),

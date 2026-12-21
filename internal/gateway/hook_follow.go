@@ -178,6 +178,10 @@ func (h *Hook) refs(p hookPayload) refFound {
 		home, _ = os.UserHomeDir()
 	}
 	env := shellref.Env{Cwd: cwd, Home: home, Windows: runtime.GOOS == "windows"}
+	isGit := shellref.MightGit(cmd)
+	if isGit {
+		env.Git = repo{skip: func(why string) { RecordSkip(h.Cfg.StateFile, why) }}
+	}
 	sid := h.session(p.SessionID)
 
 	// The watched files by path and resolved path, then this session's derived files.
@@ -236,10 +240,17 @@ func (h *Hook) refs(p hookPayload) refFound {
 		}
 	}
 
+	if isGit {
+		for i := range files {
+			files[i].ID = fromID(h.Cfg.Files[origin[i]].Path)
+		}
+	}
+
 	var res shellref.Result
 	if cmd != "" {
 		res = shellref.Analyze(cmd, env, files)
-		if len(res.Hits) == 0 && len(res.Derived) == 0 && (namesAny(cmd, files, env.Windows) || shellref.MightTakeDir(cmd)) {
+		if len(res.Hits) == 0 && len(res.Derived) == 0 && len(res.Dropped) == 0 &&
+			(isGit || namesAny(cmd, files, env.Windows) || shellref.MightTakeDir(cmd)) {
 			// The agent may report its directory through a symlink that the watched or derived
 			// paths don't use. Only a command that names one, or takes a whole directory, pays
 			// for the system calls.
@@ -252,8 +263,14 @@ func (h *Hook) refs(p hookPayload) refFound {
 			fresh = append(fresh, DerivedFile{Path: d.Path, From: fromID(h.Cfg.Files[origin[d.From]].Path), Via: d.Via, Run: d.Run})
 		}
 	}
-	if len(fresh) > 0 {
-		h.recordDerived(sid, fresh)
+	var gone []DerivedFile
+	for _, k := range res.Dropped {
+		if sentPath[k] != "" {
+			gone = append(gone, DerivedFile{Path: sentPath[k], From: fromID(h.Cfg.Files[origin[k]].Path)})
+		}
+	}
+	if len(fresh)+len(gone) > 0 {
+		h.recordDerived(sid, fresh, gone...)
 	}
 
 	var out refFound
@@ -261,13 +278,7 @@ func (h *Hook) refs(p hookPayload) refFound {
 		f := h.Cfg.Files[origin[hit.File]]
 		copyPath, via := sentPath[hit.File], made[hit.File]
 		if hit.Via != "" { // made in this very command
-			via = hit.Via
-			for _, d := range res.Derived {
-				if d.From == hit.File && d.Via == hit.Via {
-					copyPath = d.Path
-					break
-				}
-			}
+			via, copyPath = hit.Via, hit.Path
 		}
 		switch f.Kind {
 		case FileHoney:
@@ -337,7 +348,7 @@ func samePath(a, b string) bool {
 // loadDerivedFor returns this session's derived files, when the command could use one: one
 // that sends, runs or makes a file. Others skip the read.
 func (h *Hook) loadDerivedFor(cmd, sid string) []DerivedFile {
-	if cmd == "" || !shellref.MightSend(cmd) && !mightMake(cmd) && !mightRun(cmd) {
+	if cmd == "" || !shellref.MightSend(cmd) && !mightMake(cmd) && !mightRun(cmd) && !shellref.MightGit(cmd) {
 		return nil
 	}
 	var out []DerivedFile
@@ -379,7 +390,9 @@ func mightMake(cmd string) bool {
 // recordDerived adds derived files to a session, newest last, within the caps (§2): 64 per
 // session, 256 in all, none older than a day. If the file can't be locked or written, nothing
 // is recorded and the checks are unchanged (§6).
-func (h *Hook) recordDerived(sid string, fresh []DerivedFile) {
+//
+// gone are removed first: files unstaged from a repository (M34 §2).
+func (h *Hook) recordDerived(sid string, fresh []DerivedFile, gone ...DerivedFile) {
 	if h.Cfg.StateFile == "" {
 		return
 	}
@@ -387,10 +400,20 @@ func (h *Hook) recordDerived(sid string, fresh []DerivedFile) {
 	defer unlock()
 	if !locked {
 		h.Log.Error("hook state busy; derived files not recorded", "n", len(fresh))
+		RecordSkip(h.Cfg.StateFile, "hook state busy: a copy of a watched file was not recorded")
 		return
 	}
 	now := h.now().Unix()
 	all := h.loadDerived()
+	for _, d := range gone {
+		kept := all[:0]
+		for _, e := range all {
+			if e.Session != sid || !samePath(e.Path, d.Path) || e.From != d.From {
+				kept = append(kept, e)
+			}
+		}
+		all = kept
+	}
 	for _, d := range fresh {
 		if strings.ContainsAny(d.Path, "\t\r\n") || strings.ContainsAny(d.Via, "\t\r\n") {
 			continue
