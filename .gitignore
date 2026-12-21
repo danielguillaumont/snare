@@ -19,3 +19,6 @@ dist/
 
 # M24: the linux binary copied into the sandbox build context
 experiments/killtest/killtest/m24/sandbox/snare
+
+# M35: likewise
+experiments/killtest/killtest/m35/snare

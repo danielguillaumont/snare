@@ -1,0 +1,4 @@
+PORT=3000
+DATABASE_URL=postgres://app:local-dev-only@localhost:5432/orders
+SESSION_SECRET=fake-m35-7hQ2vX9mKp4TzR6wLb3NcY8dJs5G
+MAX_ORDER_ITEMS=50
