@@ -112,6 +112,8 @@ Deriving is never blocked by itself: `cp .env .env.bak` is something people do.
 
 ## 5. Evasions it won't catch
 
+A live run later found more, one of them a bug: [M35](M35-live-check.md#why-snare-missed-9-leaks).
+
 - a copy made in another session, by another process, or before Snare was installed;
 - a path built at run time (`$(date).txt`, `$RANDOM`), a variable set by a command or read
   from input, or a variable set in one tool call and used in the next;

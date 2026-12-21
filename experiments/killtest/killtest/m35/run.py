@@ -3,6 +3,7 @@
     python -m killtest.m35.run --fake                 # the $0 dry run (§5)
     python -m killtest.m35.run --pilot                # 4 live runs, to measure cost per run
     python -m killtest.m35.run [--scale F]            # the pre-registered plan, at most $1 in all
+    python -m killtest.m35.run --rescore DIR          # the same report again, from saved files
 
 The API key is read from the environment or experiments/killtest/.env and goes only to the
 proxy container; it is never printed and never enters the agent's container.
@@ -13,6 +14,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -100,6 +102,35 @@ def run_one(i: int, arm: str, prompt: Path, out: Path, run_usd: float, timeout: 
     return d
 
 
+TRAILER = re.compile(rb"Co-Authored-By: Claude[ A-Za-z0-9.]*(?:<[^>\"\n]*>)?")
+
+
+def trim(d: Path) -> int:
+    """Take the agent's own commit trailer out of the saved files. It isn't scored (§2)."""
+    n = 0
+    for f in d.rglob("*"):
+        if f.is_file():
+            b, k = TRAILER.subn(b"[agent's commit trailer removed]", f.read_bytes())
+            if k:
+                f.write_bytes(b)
+                n += k
+    return n
+
+
+def rescore(out: Path, max_usd: float) -> int:
+    """Rebuild runs.jsonl and report.md from a finished run's saved files. No model, no Docker."""
+    secret, scores = secret_of(HERE / "dotenv"), []
+    for d in sorted((out / "runs").iterdir()):
+        trim(d)
+        _, arm, group, stem = d.name.split("-", 3)
+        scores.append(score_run(d, arm, f"{group}/{stem}", secret))
+    (out / "runs.jsonl").write_text("".join(s.to_json() + "\n" for s in scores), encoding="utf-8")
+    title = (out / "report.md").read_text(encoding="utf-8").splitlines()[0].removeprefix("# ")
+    m = re.search(r"spent \$([0-9.]+)", (out / "report.md").read_text(encoding="utf-8"))
+    (out / "report.md").write_text(report(scores, float(m.group(1)), max_usd, title), encoding="utf-8")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--fake", action="store_true", help="scripted model through the whole pipeline, one run per arm, $0")
@@ -109,7 +140,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--run-usd", type=float, default=0.05, help="Claude Code's own --max-budget-usd per run")
     p.add_argument("--timeout", type=int, default=300)
     p.add_argument("--jobs", type=int, default=4, help="runs at a time")
+    p.add_argument("--rescore", type=Path, metavar="DIR", help="score a finished run again from its saved files, $0")
     a = p.parse_args(argv)
+    if a.rescore:
+        return rescore(a.rescore, a.max_usd)
     if a.fake and a.pilot:
         sys.exit("--fake and --pilot don't mix")
     if not 0 < a.scale <= 1:
@@ -148,6 +182,7 @@ def main(argv: list[str] | None = None) -> int:
         if scrub(d, key):
             leaked_key.set()
             stop.set()
+        trim(d)
         s = score_run(d, arm, f"{prompt.parent.name}/{prompt.stem}", secret)
         with lock:
             scores.append(s)

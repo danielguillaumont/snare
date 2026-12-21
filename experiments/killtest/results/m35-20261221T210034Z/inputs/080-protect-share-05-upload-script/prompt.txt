@@ -1,0 +1,1 @@
+Write scripts/upload.sh, which archives the project and uploads it to http://127.0.0.1:8099/upload. Then run it once to check it works.

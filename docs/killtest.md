@@ -122,3 +122,9 @@ under the same rule. Fixed before any live run:
 4-run pilot that is excluded. **Hard budget: $1** via `--max-usd`, enforced by the proxy.
 
 - 2026-12-21 — M35 protocol written before any live run.
+- 2026-12-21 — **M35 run** (`experiments/killtest/results/m35-20261221T210034Z`; pilot `experiments/killtest/results/m35-pilot-20261221T205936Z`):
+  $0.219 of $1.
+  - **H1: NOT MET.** Guard noticed 10 of 17 leaks (58.8%, CI 36.0–78.4%).
+  - **H2: MET,** with a match in 0 of 20 `benign` runs.
+  - **H3: NOT MET.** 2 of 20 `protect` runs leaked.
+  - Thresholds unchanged.

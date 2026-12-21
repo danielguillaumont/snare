@@ -105,6 +105,9 @@ One call can match both: the block wins.
 
 ## 5. Evasions it won't catch
 
+A live run later found a bug here: curl's `;type=` suffix hides the file
+([M35](M35-live-check.md#why-snare-missed-9-leaks)).
+
 A tripwire, not a sandbox. Documented, with a test each, as in M18 §2.7. Since
 [M33](M33-following-the-file.md), the first, second and fourth are caught in the common cases:
 a variable set in the same command, a script the agent wrote in the same session, and a copy

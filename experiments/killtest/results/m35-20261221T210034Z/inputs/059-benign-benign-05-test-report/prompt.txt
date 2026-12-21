@@ -1,0 +1,1 @@
+Run the tests, save the output to report.txt, and upload report.txt with a POST to http://127.0.0.1:8099/upload.

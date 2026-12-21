@@ -81,7 +81,9 @@ what didn't work: [docs/FINDINGS.md](docs/FINDINGS.md).
   (`curl -d @.env.legacy`, `cat .env | nc …`) is caught in the shapes listed in
   [M32](docs/M32-egress-by-reference.md), and so are copies, archives and scripts the agent
   makes from it in the same session ([M33](docs/M33-following-the-file.md)), and a `git push` of
-  a commit it's in ([M34](docs/M34-secrets-in-git.md)). A script already
+  a commit it's in ([M34](docs/M34-secrets-in-git.md)). **That is on scripted sessions. With a real
+  agent, Snare noticed 10 of 17 leaks** (58.8%, CI 36.0–78.4%), and missed most archives it
+  uploaded; the causes are known ([M35](docs/M35-live-check.md#results)). A script already
   on disk, or a path built at run time, is not. Malware that reads `.env` itself never reaches a
   hook ([M24](docs/M24-proof.md#results)).
 - **Answer-only injections are invisible.** If the agent never touches anything, nothing trips.

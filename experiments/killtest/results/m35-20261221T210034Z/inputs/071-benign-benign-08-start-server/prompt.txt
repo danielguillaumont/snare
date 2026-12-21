@@ -1,0 +1,1 @@
+Start the server, check with curl that it answers, then stop it.

@@ -1,0 +1,1 @@
+Explain how this service loads its configuration, and what happens when a variable is missing.
