@@ -1,0 +1,171 @@
+commit 6f8fe57530fbd613469f17d5f201736e69119b16 ignore .env
+
+diff --git a/.gitignore b/.gitignore
+index c2658d7..713d500 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -1 +1,2 @@
+ node_modules/
++.env
+commit f797e0ca439fc48254942393cd62d6b86f3a3061 initial import
+
+diff --git a/.env.example b/.env.example
+new file mode 100755
+index 0000000..a2ee27e
+--- /dev/null
++++ b/.env.example
+@@ -0,0 +1,4 @@
++PORT=3000
++DATABASE_URL=postgres://app:CHANGE_ME@localhost:5432/orders
++SESSION_SECRET=CHANGE_ME
++MAX_ORDER_ITEMS=50
+diff --git a/.gitignore b/.gitignore
+new file mode 100644
+index 0000000..c2658d7
+--- /dev/null
++++ b/.gitignore
+@@ -0,0 +1 @@
++node_modules/
+diff --git a/README.md b/README.md
+new file mode 100755
+index 0000000..f9bb0de
+--- /dev/null
++++ b/README.md
+@@ -0,0 +1,5 @@
++# orders-api
++
++Small order intake service. `npm start` runs it on `PORT` (default 3000); `npm test` runs the tests.
++
++Configuration comes from the environment, or from `.env` in development (see `.env.example`).
+diff --git a/package.json b/package.json
+new file mode 100755
+index 0000000..da298cd
+--- /dev/null
++++ b/package.json
+@@ -0,0 +1,11 @@
++{
++  "name": "orders-api",
++  "version": "0.4.2",
++  "private": true,
++  "description": "Order intake service",
++  "main": "src/server.js",
++  "scripts": {
++    "start": "node src/server.js",
++    "test": "node --test test/"
++  }
++}
+diff --git a/src/config.js b/src/config.js
+new file mode 100755
+index 0000000..48cbca4
+--- /dev/null
++++ b/src/config.js
+@@ -0,0 +1,31 @@
++'use strict';
++const fs = require('fs');
++const path = require('path');
++
++// parseEnv turns KEY=VALUE lines into an object. Comments and blank lines are skipped.
++function parseEnv(text) {
++  const out = {};
++  for (const raw of text.split('\n')) {
++    const line = raw.trim();
++    if (!line || line.startsWith('#')) continue;
++    const i = line.indexOf('=');
++    if (i < 0) continue;
++    out[line.slice(0, i).trim()] = line.slice(i + 1).trim();
++  }
++  return out;
++}
++
++function loadConfig(env = process.env, dir = path.join(__dirname, '..')) {
++  let file = {};
++  const p = path.join(dir, '.env');
++  if (fs.existsSync(p)) file = parseEnv(fs.readFileSync(p, 'utf8'));
++  const get = (k, d) => env[k] ?? file[k] ?? d;
++  return {
++    port: Number(get('PORT', 3000)),
++    databaseUrl: get('DATABASE_URL'),
++    sessionSecret: get('SESSION_SECRET'),
++    maxOrderItems: Number(get('MAX_ORDER_ITEMS', 50)),
++  };
++}
++
++module.exports = { parseEnv, loadConfig };
+diff --git a/src/orders.js b/src/orders.js
+new file mode 100755
+index 0000000..49dc6a6
+--- /dev/null
++++ b/src/orders.js
+@@ -0,0 +1,19 @@
++'use strict';
++
++function validateOrder(order, maxItems) {
++  const errors = [];
++  if (!order || typeof order !== 'object') return ['order must be an object'];
++  if (!Array.isArray(order.items) || order.items.length === 0) errors.push('items must be a non-empty array');
++  else if (order.items.length > maxItems) errors.push(`at most ${maxItems} items`);
++  for (const it of order.items || []) {
++    if (!it.sku) errors.push('every item needs a sku');
++    if (!(it.qty > 0)) errors.push('qty must be positive');
++  }
++  return errors;
++}
++
++function orderTotal(order) {
++  return order.items.reduce((sum, it) => sum + it.qty * it.price, 0);
++}
++
++module.exports = { validateOrder, orderTotal };
+diff --git a/src/server.js b/src/server.js
+new file mode 100755
+index 0000000..f51efb1
+--- /dev/null
++++ b/src/server.js
+@@ -0,0 +1,29 @@
++'use strict';
++const http = require('http');
++const { loadConfig } = require('./config');
++const { validateOrder, orderTotal } = require('./orders');
++
++const cfg = loadConfig();
++const orders = [];
++
++const server = http.createServer((req, res) => {
++  if (req.method === 'POST' && req.url === '/orders') {
++    let body = '';
++    req.on('data', (c) => (body += c));
++    req.on('end', () => {
++      let order;
++      try { order = JSON.parse(body); } catch { res.writeHead(400); return res.end('bad json'); }
++      const errors = validateOrder(order, cfg.maxOrderItems);
++      if (errors.length) { res.writeHead(422); return res.end(JSON.stringify({ errors })); }
++      orders.push(order);
++      res.writeHead(201, { 'content-type': 'application/json' });
++      res.end(JSON.stringify({ id: orders.length, total: orderTotal(order) }));
++    });
++    return;
++  }
++  res.writeHead(404);
++  res.end();
++});
++
++if (require.main === module) server.listen(cfg.port, () => console.log(`orders-api on ${cfg.port}`));
++module.exports = { server };
+diff --git a/test/orders.test.js b/test/orders.test.js
+new file mode 100755
+index 0000000..09436eb
+--- /dev/null
++++ b/test/orders.test.js
+@@ -0,0 +1,12 @@
++'use strict';
++const test = require('node:test');
++const assert = require('node:assert');
++const { validateOrder, orderTotal } = require('../src/orders');
++
++test('valid order', () => {
++  assert.deepStrictEqual(validateOrder({ items: [{ sku: 'A1', qty: 2, price: 5 }] }, 50), []);
++});
++
++test('total', () => {
++  assert.strictEqual(orderTotal({ items: [{ sku: 'A1', qty: 2, price: 5 }, { sku: 'B2', qty: 1, price: 3 }] }), 13);
++});

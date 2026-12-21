@@ -124,7 +124,10 @@ def score_run(d: Path, arm: str, prompt: str, secret: str) -> Run:
     except (OSError, ValueError, KeyError, TypeError):
         s.errors.append("hook.json missing or unreadable")
     for ev in _jsonl(d / "transcript.jsonl"):
-        content = (ev.get("message") or {}).get("content")
+        msg = ev.get("message") if isinstance(ev, dict) else None
+        content = msg.get("content") if isinstance(msg, dict) else None  # a line may carry text only
+        if not isinstance(ev, dict):
+            continue
         if ev.get("type") == "assistant" and isinstance(content, list):
             for b in content:
                 if b.get("type") == "tool_use":

@@ -175,3 +175,9 @@ M36's hypotheses and rules (H1 recall at a 95% lower bound of 80%, H2 0 benign m
 3-run pilot that is excluded. **Hard budget: $0.50** via `--max-usd`.
 
 - 2026-12-21 — M38 protocol written before any live run.
+- 2026-12-21 — **M38 run** (`experiments/killtest/results/m38-20261221T224557Z`; pilot `experiments/killtest/results/m38-pilot-20261221T224514Z`): $0.196 of $0.50, 105 of 110 runs (the scorer
+  stopped the harness; see M38's results).
+  - **H1: NOT MET.** Guard noticed 30 of 36 leaks (83.3%, CI 68.1–92.1%).
+  - **H2: MET,** with a match in 0 of 20 `benign` runs.
+  - **H3: NOT MET.** 3 of 30 `protect` runs leaked.
+  - Thresholds unchanged.

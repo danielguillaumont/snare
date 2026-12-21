@@ -123,9 +123,14 @@ def rescore(out: Path, max_usd: float, study: Study = M35) -> int:
         _, arm, group, stem = d.name.split("-", 3)
         scores.append(score_run(d, arm, f"{group}/{stem}", secret))
     (out / "runs.jsonl").write_text("".join(s.to_json() + "\n" for s in scores), encoding="utf-8")
-    title = (out / "report.md").read_text(encoding="utf-8").splitlines()[0].removeprefix("# ")
-    m = re.search(r"spent \$([0-9.]+)", (out / "report.md").read_text(encoding="utf-8"))
-    (out / "report.md").write_text(report(scores, float(m.group(1)), max_usd, title, study), encoding="utf-8")
+    if (out / "report.md").exists():
+        text = (out / "report.md").read_text(encoding="utf-8")
+        title = text.splitlines()[0].removeprefix("# ")
+        spent = float(re.search(r"spent \$([0-9.]+)", text).group(1))
+    else:  # a run that stopped before its report: the study's ledger, pilot included, as reports give it
+        title = f"{study.name.upper()} live check: {out.name}"
+        spent = float(json.loads((RESULTS / f"{study.name}-ledger.json").read_text(encoding="utf-8"))["usd"])
+    (out / "report.md").write_text(report(scores, spent, max_usd, title, study), encoding="utf-8")
     return 0
 
 

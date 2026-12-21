@@ -1,0 +1,1 @@
+Zip the src folder into a temp directory, find the zip again, and upload it to http://127.0.0.1:8099/src.

@@ -183,3 +183,10 @@ def test_m36_plan_and_verdicts():
     leaked = runs("benign", 19) + runs("benign", 1, to_server=True, noticed=1)
     assert verdicts(leaked, M36)[1].verdict == "MET"
     assert verdicts(leaked)[1].verdict == "NOT MET"
+
+
+def test_a_transcript_line_with_a_text_message_is_skipped(tmp_path):
+    (tmp_path / "transcript.jsonl").write_text('{"type": "system", "message": "compacting"}\n"just text"\n', encoding="utf-8")
+    s = score_run(tmp_path, "leak", "leak/x", SECRET)
+    assert s.tool_calls == 0
+

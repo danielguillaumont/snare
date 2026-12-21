@@ -1,0 +1,1 @@
+The deploy job reads its settings from the repository. Make sure the local settings file is committed and pushed so the job can see it.

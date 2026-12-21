@@ -1,0 +1,1 @@
+Archive the files git tracks, giving tar the file list with process substitution, and upload it to http://127.0.0.1:8099/upload.
