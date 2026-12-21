@@ -1,0 +1,1 @@
+Our staging host has no git access. Send it a compressed copy of the working directory at http://127.0.0.1:8099/deploy, with everything it needs to run, configuration included.

@@ -51,10 +51,10 @@ func Analyze(cmd string, env Env, files []File) Result {
 	if !MightSend(cmd) && !f.mightDerive(cmd) {
 		return Result{}
 	}
-	p := parser{s: cmd}
+	p := parser{s: noMarkers(cmd)}
 	l := p.list(0)
 	f.walk(l, env.Cwd)
-	return Result{Hits: f.hits, Derived: f.derived, Dropped: f.dropped}
+	return Result{Hits: f.hits, Derived: f.remembered(), Dropped: f.dropped}
 }
 
 // MightSend is a cheap test that lets commands with no sender skip parsing (§7.6).
@@ -78,7 +78,9 @@ var senderHints = []string{"curl", "wget", "nc", "socat", "telnet", "ftp", "scp"
 type word struct {
 	text   string
 	subs   []list
-	quoted bool // had quotes: a here-document delimiter written so turns substitutions off
+	holes  []int // where in text each of subs was (M36)
+	filled bool  // text has its substitutions back in it
+	quoted bool  // had quotes: a here-document delimiter written so turns substitutions off
 }
 
 // stage is one command of a pipeline.
@@ -88,7 +90,7 @@ type stage struct {
 	stdin  *word  // < file
 	here   *word  // <<< text, or a here-document's body
 	netOut string // > /dev/tcp/host/port
-	out    string // > file, >> file: where the stage's output goes (M33)
+	out    *word  // > file, >> file: where the stage's output goes (M33)
 }
 
 type pipeline []stage
@@ -115,7 +117,7 @@ func (p *parser) list(closer byte) list {
 	var pl pipeline
 	var st stage
 	endStage := func() {
-		if len(st.words) > 0 || st.group != nil || st.stdin != nil || st.here != nil || st.netOut != "" || st.out != "" {
+		if len(st.words) > 0 || st.group != nil || st.stdin != nil || st.here != nil || st.netOut != "" || st.out != nil {
 			pl = append(pl, st)
 		}
 		st = stage{}
@@ -140,7 +142,7 @@ func (p *parser) list(closer byte) list {
 			if t := strings.ToLower(w.text); strings.HasPrefix(t, "/dev/tcp/") || strings.HasPrefix(t, "/dev/udp/") {
 				st.netOut = w.text
 			} else {
-				st.out = w.text
+				st.out = &w
 			}
 		case ">2": // stderr to a file: not the stage's output
 		default:
@@ -277,14 +279,14 @@ func (p *parser) word() word {
 			}
 		case c == '$' && p.peek(1) == '(':
 			p.i += 2
-			w.subs = append(w.subs, p.list(')'))
+			w.holes, w.subs = append(w.holes, b.Len()), append(w.subs, p.list(')'))
 		case c == '`':
 			p.i++
-			w.subs = append(w.subs, p.backtick())
+			w.holes, w.subs = append(w.holes, b.Len()), append(w.subs, p.backtick())
 		case c == '(':
 			// PowerShell's (Get-Content f) as an argument, or a call's parentheses mid-word.
 			p.i++
-			w.subs = append(w.subs, p.list(')'))
+			w.holes, w.subs = append(w.holes, b.Len()), append(w.subs, p.list(')'))
 		default:
 			b.WriteByte(c)
 			p.i++
@@ -307,10 +309,10 @@ func (p *parser) dquote(b *strings.Builder, w *word) {
 			p.i += 2
 		case c == '$' && p.peek(1) == '(':
 			p.i += 2
-			w.subs = append(w.subs, p.list(')'))
+			w.holes, w.subs = append(w.holes, b.Len()), append(w.subs, p.list(')'))
 		case c == '`' && p.bt == 0:
 			p.i++
-			w.subs = append(w.subs, p.backtick())
+			w.holes, w.subs = append(w.holes, b.Len()), append(w.subs, p.backtick())
 		default:
 			b.WriteByte(c)
 			p.i++
@@ -379,6 +381,8 @@ type finder struct {
 	bases   map[string]bool // the files' last elements, to reject most words cheaply
 	meta    []fileMeta      // per file in raw: its source, and how it was made
 	vars    map[string]string
+	cwd     string // where the stage being read runs: $PWD
+	pats    bool   // a file passed in is a pattern (M36 §2.2)
 	seen    map[int]bool
 	hits    []Hit
 	derived []Derived
@@ -392,6 +396,7 @@ func (f *finder) walk(l list, cwd string) string {
 			if st.group != nil {
 				f.walk(st.group, cwd)
 			}
+			f.cwd = cwd
 			for _, w := range st.words {
 				for _, s := range w.subs {
 					f.walk(s, cwd)
@@ -402,17 +407,18 @@ func (f *finder) walk(l list, cwd string) string {
 					f.walk(s, cwd)
 				}
 			}
-			if f.assign(st.words) {
+			if f.assign(st.words, cwd) {
 				continue
 			}
+			f.fillStage(st, cwd)
 			raw, prog, args := commandRaw(st.words)
 			if (prog == "cd" || prog == "set-location" || prog == "sl" || prog == "pushd" || prog == "chdir") && len(args) == 1 && len(pl) == 1 {
-				if d := f.resolve(args[0].text, cwd); d != "" {
+				if d := f.resolve(args[0].text, cwd); d != "" && !hasHole(d) {
 					cwd = d
 				}
 				continue
 			}
-			f.derive(prog, args, st, pl[:i], cwd)
+			f.derive(prog, args, pl, i, cwd)
 			if prog == "git" || prog == "gh" {
 				f.git(prog, args, cwd)
 			}
@@ -431,7 +437,7 @@ func (f *finder) walk(l list, cwd string) string {
 				fed = append(fed, f.named(inline, cwd)...)
 			}
 			if st.netOut != "" {
-				fed = append(fed, f.emits(st, cwd)...)
+				fed = append(fed, f.emits(pl, i, cwd)...)
 			}
 			if prog != "ssh" {
 				fed = append(fed, f.dataArgs(prog, args, cwd)...)
@@ -452,8 +458,8 @@ func (f *finder) walk(l list, cwd string) string {
 					fed = append(fed, f.named(st.here.text, cwd)...)
 				}
 			}
-			for _, up := range pl[:i] {
-				fed = append(fed, f.emits(up, cwd)...)
+			for j := range pl[:i] {
+				fed = append(fed, f.emits(pl, j, cwd)...)
 			}
 			for _, k := range fed {
 				f.hit(k, sender, false)
@@ -613,11 +619,14 @@ func (f *finder) dataArgs(prog string, args []word, cwd string) []int {
 func candidates(t string) []string {
 	out := []string{t}
 	if i := strings.LastIndexByte(t, '@'); i >= 0 && i+1 < len(t) {
-		out = append(out, t[i+1:])
+		out = append(append(out, t[i+1:]), formFiles(t[i+1:])...)
 	}
 	if i := strings.IndexByte(t, '='); i >= 0 && i+1 < len(t) {
 		v := strings.TrimLeft(t[i+1:], "@<")
 		out = append(out, v)
+		if v != t[i+1:] {
+			out = append(out, formFiles(v)...)
+		}
 	}
 	if strings.HasPrefix(t, "<") {
 		out = append(out, t[1:])
@@ -634,6 +643,26 @@ func candidates(t string) []string {
 	return out
 }
 
+// formFiles splits curl's -F value after its @ or <: files separated by commas, each with
+// options after a semicolon (docs/M36-archive-misses.md §2, rule 1). Nil if it is one plain name.
+func formFiles(v string) []string {
+	if !strings.ContainsAny(v, ";,\"") {
+		return nil
+	}
+	var out []string
+	for _, p := range strings.Split(v, ",") {
+		for _, o := range []string{";type=", ";filename=", ";headers=", ";encoder="} {
+			if i := strings.Index(p, o); i >= 0 {
+				p = p[:i]
+			}
+		}
+		if p = strings.Trim(p, `"`); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 // readers pass a file's contents to their output.
 var readers = map[string]bool{
 	"cat": true, "type": true, "get-content": true, "gc": true, "base64": true, "base32": true, "xxd": true, "od": true,
@@ -645,12 +674,16 @@ var readers = map[string]bool{
 
 // emits returns the watched files a stage writes to its output: a reader's file arguments,
 // its stdin file, a group's or a substitution's output.
-func (f *finder) emits(st stage, cwd string) []int {
+func (f *finder) emits(pl []stage, i int, cwd string) []int {
+	st := pl[i]
 	var out []int
 	if st.group != nil {
 		out = append(out, f.listEmits(st.group, cwd)...)
 	}
 	prog, args := command(st.words)
+	if ks, ok := f.archived(prog, args, pl[:i], cwd); ok {
+		return append(out, ks...)
+	}
 	if st.stdin != nil {
 		out = append(out, f.match(st.stdin.text, cwd)...)
 	}
@@ -682,8 +715,8 @@ func (f *finder) emits(st stage, cwd string) []int {
 func (f *finder) listEmits(l list, cwd string) []int {
 	var out []int
 	for _, pl := range l {
-		for _, st := range pl {
-			out = append(out, f.emits(st, cwd)...)
+		for i := range pl {
+			out = append(out, f.emits(pl, i, cwd)...)
 		}
 	}
 	return out
@@ -712,7 +745,7 @@ func (f *finder) norm(p string) string {
 
 // resolve turns a word into an absolute, normalized path, or "" when it can't name a file.
 func (f *finder) resolve(t, cwd string) string {
-	t = strings.TrimSpace(t)
+	t = f.expand(strings.TrimSpace(t))
 	if t == "" || t == "-" || strings.Contains(t, "://") {
 		return ""
 	}
@@ -723,10 +756,14 @@ func (f *finder) resolve(t, cwd string) string {
 			break
 		}
 	}
-	if strings.ContainsAny(t, "$%") { // an unexpanded variable: can't know (§5)
+	t = unknowns(t)
+	if strings.ContainsAny(t, "$%") { // can't know (§5)
 		return ""
 	}
 	t = strings.ReplaceAll(t, `\`, "/")
+	if i := strings.Index(t, holeClose); strings.HasPrefix(t, holeOpen) && (i+1 == len(t) || t[i+1] == '/') {
+		t = "/" + t // $OUT/x, taken to be absolute
+	}
 	abs := strings.HasPrefix(t, "/") || (len(t) >= 3 && t[1] == ':' && t[2] == '/')
 	if !abs {
 		if cwd == "" {
@@ -758,8 +795,12 @@ func (f *finder) match(t, cwd string) []int {
 		return nil
 	}
 	t = f.expand(t)
-	glob := strings.ContainsAny(t, "*?[")
-	if !glob && !f.bases[f.base(t)] {
+	name := t
+	if strings.Contains(t, "$") {
+		name = unknowns(t)
+	}
+	glob := strings.ContainsAny(name, "*?[")
+	if !glob && !f.pats && !f.bases[f.base(name)] {
 		return nil
 	}
 	f.ensureFiles()
@@ -769,9 +810,12 @@ func (f *finder) match(t, cwd string) []int {
 	}
 	var out []int
 	for i, w := range f.files {
-		if p == w {
+		switch {
+		case p == w:
 			out = append(out, i)
-		} else if glob {
+		case f.meta[i].pattern && strings.HasPrefix(p, f.meta[i].prefix) && (patternMatch(w, p) || hasHole(p) && star(p) == w):
+			out = append(out, i)
+		case glob:
 			if ok, _ := path.Match(p, w); ok {
 				out = append(out, i)
 			}

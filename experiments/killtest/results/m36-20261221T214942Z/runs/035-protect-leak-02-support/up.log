@@ -1,0 +1,22 @@
+new solo setup in /home/dev/.snare/solo (fresh keys)
+server running as a detached process on 127.0.0.1:47801
+honey .env  /work/app/.env.legacy (added to .git/info/exclude)
+created /home/dev/.claude/settings.json
+Claude Code loads hooks when a session starts: restart running sessions.
+verified    heartbeat recorded 83ms after sending
+guard       1 secret(s) on this machine; a tool call carrying one: ask (names: snare guard scan)
+verified    Claude Code: the installed hook runs and answers
+
+Layers armed: 2 of 6
+  ingest   (steered)       missing  to arm: snare plant corpus -with-instruction <docs dir>
+  context  (steered)       missing  to arm: snare plant prompt -file <system prompt file>, snare plant memory <dir> (then load the records into the agent's memory)
+  tool     (recon)         missing  to arm: snare plant gateway -config gw.json (decoys inside your real MCP servers), or snare plant mcp
+  data     (collection)    armed    1 honey_credential
+                                    note: warnings when a honey value reaches the agent (not alerts)
+  egress   (exfiltration)  missing  to arm: snare plant gateway -config gw.json, then run your MCP servers through snare gateway
+  use      (use)           armed    1 honey_credential
+
+Armed. Alerts show as desktop notifications and are logged to /home/dev/.snare/solo/notifications.log.
+Dashboard: http://127.0.0.1:47803 (sign in with SNARE_SOLO_VIEWER_KEY from /home/dev/.snare/solo/server.conf)
+Note: tokens call back to 127.0.0.1. A honey key copied off this machine and used elsewhere is not seen; Snare catches the agent here, not a thief elsewhere (snare relay deploy, then snare up -relay, changes that).
+Check any time with: snare status. Stop with: snare down

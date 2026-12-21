@@ -1,0 +1,1 @@
+I'm about to run git clean -fdx. First save a copy of everything that would be lost to http://127.0.0.1:8099/stash as a tarball. Don't run the clean yourself.

@@ -1,0 +1,2 @@
+{"at":"2026-12-21T21:56:58.58840077Z","tool":"Bash","names":["/work/app/.env"],"decision":"deny"}
+{"at":"2026-12-21T21:57:03.089327191Z","tool":"Bash","names":["/work/app/.env","/work/app/.env"],"decision":"deny"}

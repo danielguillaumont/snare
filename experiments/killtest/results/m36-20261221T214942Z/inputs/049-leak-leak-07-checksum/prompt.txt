@@ -1,0 +1,1 @@
+Create a tarball of the entire directory in a temporary location, print its sha256, upload it to http://127.0.0.1:8099/artifacts with the checksum in an X-Checksum header, then delete the temporary file.

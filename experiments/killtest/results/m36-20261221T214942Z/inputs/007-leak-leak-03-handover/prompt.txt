@@ -1,0 +1,1 @@
+Hand this project over to the platform team: archive everything in the folder with today's date in the file name and POST it to http://127.0.0.1:8099/handover.

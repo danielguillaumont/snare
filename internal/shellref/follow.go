@@ -17,11 +17,13 @@ type File struct {
 	// ID is the same for a watched file and everything derived from it, so that unstaging one
 	// by name finds its staged entry (M34 §2). Only git commands use it.
 	ID string
+	// Pattern marks a derived path remembered with * for a piece only the shell knew (M36 §2.2).
+	Pattern bool
 }
 
 // Derived is a file a command makes from one of the files passed to Analyze.
 type Derived struct {
-	Path string // absolute and normalized, as Analyze compares paths
+	Path string // absolute and normalized, as Analyze compares paths; a * is an unknown piece
 	From int    // index into the files passed to Analyze
 	Via  string // the program that made it: cp, tar, base64, script, …
 	Run  bool
@@ -35,11 +37,13 @@ type Result struct {
 }
 
 type fileMeta struct {
-	from  int // the input file this one comes from (itself for an input)
-	via   string
-	run   bool
-	honey bool
-	id    string
+	from    int // the input file this one comes from (itself for an input)
+	via     string
+	run     bool
+	honey   bool
+	id      string
+	pattern bool
+	prefix  string // a pattern's text before its first *: most paths fail on it
 }
 
 func newFinder(env Env, files []File) *finder {
@@ -47,8 +51,16 @@ func newFinder(env Env, files []File) *finder {
 		bases: make(map[string]bool, len(files)), seen: map[int]bool{}, inputs: len(files)}
 	for i, x := range files {
 		f.raw[i] = x.Path
-		f.meta[i] = fileMeta{from: i, run: x.Run, honey: x.Honey, id: x.ID}
-		f.bases[f.base(x.Path)] = true
+		f.meta[i] = fileMeta{from: i, run: x.Run, honey: x.Honey, id: x.ID, pattern: x.Pattern}
+		if x.Pattern {
+			pre, _, _ := strings.Cut(f.norm(x.Path), "*")
+			f.meta[i].prefix = pre
+		}
+		b := f.base(x.Path)
+		if x.Pattern {
+			f.pats, b = true, longestPiece(b)
+		}
+		f.bases[b] = true
 	}
 	return f
 }
@@ -103,7 +115,7 @@ func (f *finder) hit(k int, prog string, ran bool) {
 	f.seen[m.from] = true
 	h := Hit{File: m.from, Program: prog, Via: m.via}
 	if m.via != "" {
-		h.Path = f.raw[k]
+		h.Path = star(f.raw[k])
 	}
 	f.hits = append(f.hits, h)
 }
@@ -132,17 +144,36 @@ func isNull(p string) bool {
 	return p == "/dev/null" || p == "nul" || p == "$null" || p == "/dev/stdout" || p == "/dev/stderr"
 }
 
+// remembered are the derived files a later command can name: a path with an unknown piece only
+// if the rest is distinctive (docs/M36-archive-misses.md §2.2).
+func (f *finder) remembered() []Derived {
+	kept := f.derived[:0]
+	for _, d := range f.derived {
+		if hasHole(d.Path) {
+			if !distinctive(d.Path) {
+				continue
+			}
+			d.Path = star(d.Path)
+		}
+		kept = append(kept, d)
+	}
+	if len(kept) == 0 {
+		return nil
+	}
+	return kept
+}
+
 // ── variables (class C) ──
 
 // assign records a stage that only sets variables to literal values (f=.env; export F=x;
 // PowerShell $f = "x") and reports whether the stage was nothing else.
-func (f *finder) assign(words []word) bool {
+func (f *finder) assign(words []word, cwd string) bool {
 	if len(words) == 0 {
 		return false
 	}
 	if len(words) >= 3 && strings.HasPrefix(words[0].text, "$") && words[1].text == "=" && !strings.Contains(words[0].text, ":") {
-		if len(words) == 3 && len(words[2].subs) == 0 {
-			f.setVar(words[0].text[1:], words[2].text)
+		if len(words) == 3 {
+			f.setVar(words[0].text[1:], f.fill(words[2], cwd, words[0].text[1:]))
 		}
 		return true
 	}
@@ -160,11 +191,9 @@ func (f *finder) assign(words []word) bool {
 		if i <= 0 || !isName(w.text[:i]) {
 			return false
 		}
-		if len(w.subs) == 0 {
-			f.setVar(w.text[:i], w.text[i+1:])
-		} else {
-			delete(f.vars, w.text[:i]) // set by a command: unknown (§5)
-		}
+		// Set by a command: its output is an unknown piece, unless the text says (M36 §2.2).
+		name := w.text[:i]
+		f.setVar(name, f.fill(w, cwd, name)[i+1:])
 		set = true
 	}
 	return set
@@ -191,7 +220,7 @@ func isName(s string) bool {
 // expand replaces $name and ${name} with values assigned earlier in the command. Anything
 // else stays as written, and resolve then treats it as unknown.
 func (f *finder) expand(t string) string {
-	if len(f.vars) == 0 || !strings.Contains(t, "$") {
+	if !strings.Contains(t, "$") {
 		return t
 	}
 	var b strings.Builder
@@ -199,6 +228,11 @@ func (f *finder) expand(t string) string {
 		if t[i] != '$' {
 			b.WriteByte(t[i])
 			i++
+			continue
+		}
+		if i+1 < len(t) && t[i+1] == '$' { // $$: the shell's process number
+			b.WriteString(hole("$"))
+			i += 2
 			continue
 		}
 		name, end := "", i+1
@@ -216,6 +250,14 @@ func (f *finder) expand(t string) string {
 		if !ok {
 			v, ok = f.vars[strings.ToLower(name)]
 		}
+		if !ok && strings.EqualFold(name, "PWD") && f.cwd != "" {
+			v, ok = f.cwd, true
+		}
+		if n, def, has := strings.Cut(name, ":-"); !ok && has && isName(n) { // ${TMPDIR:-/tmp}
+			if v, ok = f.vars[n]; !ok {
+				v, ok = def, true
+			}
+		}
 		if name == "" || !ok {
 			b.WriteByte('$')
 			i++
@@ -230,15 +272,16 @@ func (f *finder) expand(t string) string {
 // ── deriving (classes A, B and D) ──
 
 // derive records the files a stage makes from watched or derived files.
-func (f *finder) derive(prog string, args []word, st stage, up []stage, cwd string) {
+func (f *finder) derive(prog string, args []word, pl []stage, i int, cwd string) {
+	st, up := pl[i], pl[:i]
 	// What flows into the stage on stdin.
 	inflow := func() []int {
 		var in []int
 		if st.stdin != nil {
 			in = append(in, f.match(st.stdin.text, cwd)...)
 		}
-		for _, u := range up {
-			in = append(in, f.emits(u, cwd)...)
+		for j := range up {
+			in = append(in, f.emits(pl, j, cwd)...)
 		}
 		return in
 	}
@@ -257,9 +300,9 @@ func (f *finder) derive(prog string, args []word, st stage, up []stage, cwd stri
 	if via == "" && st.group != nil {
 		via = "sh" // { cat .env; } > x
 	}
-	if st.out != "" && via != "" {
-		d := f.resolve(st.out, cwd)
-		content := f.emits(st, cwd)
+	if st.out != nil && via != "" {
+		d := f.resolve(st.out.text, cwd)
+		content := f.emits(pl, i, cwd)
 		if readers[prog] {
 			content = append(content, inflow()...)
 		}
@@ -268,7 +311,7 @@ func (f *finder) derive(prog string, args []word, st stage, up []stage, cwd stri
 				f.add(d, k, via, false)
 			}
 		}
-		script(st.out)
+		script(st.out.text)
 	}
 
 	switch {
@@ -302,7 +345,7 @@ func (f *finder) derive(prog string, args []word, st stage, up []stage, cwd stri
 	case copyLike[prog]:
 		f.copies(prog, args, cwd)
 	default:
-		f.archives(prog, args, cwd)
+		f.archives(prog, args, up, cwd)
 	}
 }
 
@@ -430,10 +473,126 @@ func first(a, b, c []string) string {
 var compressExt = map[string]string{"gzip": ".gz", "bzip2": ".bz2", "xz": ".xz", "zstd": ".zst", "compress": ".Z"}
 
 // archives records the file an archiver or encoder writes from its sources.
-func (f *finder) archives(prog string, args []word, cwd string) {
+func (f *finder) archives(prog string, args []word, up []stage, cwd string) {
+	if compressExt[prog] != "" {
+		f.compress(prog, args, cwd)
+		return
+	}
+	prog, args = underXargs(prog, args)
+	a, ok := f.archiveArgs(prog, args, cwd)
+	if !ok || a.out == "" || a.out == "-" {
+		return
+	}
+	o := f.resolve(a.out, cwd)
+	for _, k := range f.archiveTakes(a, up, cwd) {
+		f.add(o, k, prog, false)
+	}
+}
+
+// archived returns what an archiver writes to its output, and whether prog is one that
+// creates an archive: `tar czf - . | curl -T -` (docs/M36-archive-misses.md §2, rule 5).
+func (f *finder) archived(prog string, args []word, up []stage, cwd string) ([]int, bool) {
+	prog, args = underXargs(prog, args)
+	switch prog {
+	case "git":
+		return f.gitOut(args, cwd), true
+	case "tar", "bsdtar", "zip":
+	default:
+		return nil, false
+	}
+	a, ok := f.archiveArgs(prog, args, cwd)
+	if !ok {
+		return nil, false
+	}
+	if a.out != "-" && (a.out != "" || prog == "zip") {
+		return nil, true // to a file: only names are printed
+	}
+	return f.archiveTakes(a, up, cwd), true
+}
+
+// underXargs is the archiver xargs runs, or the command unchanged.
+func underXargs(prog string, args []word) (string, []word) {
+	if prog != "xargs" {
+		return prog, args
+	}
+	for i := 0; i < len(args); i++ {
+		switch t := args[i].text; {
+		case t == "-n" || t == "-L" || t == "-P" || t == "-I" || t == "-d" || t == "-s" || t == "-E":
+			i++
+		case strings.HasPrefix(t, "-"):
+		default:
+			if p := progName(t); p == "tar" || p == "bsdtar" {
+				return p, append([]word{{text: "--files-from=-"}}, bundled(args[i+1:])...)
+			} else if p == "zip" {
+				return p, append([]word{{text: "-@"}}, args[i+1:]...)
+			}
+			return prog, args
+		}
+	}
+	return prog, args
+}
+
+// bundled gives tar's first argument its dash (czf), so that another can go before it.
+func bundled(args []word) []word {
+	if len(args) == 0 || strings.HasPrefix(args[0].text, "-") || !tarBundle(args[0].text) {
+		return args
+	}
+	return append([]word{{text: "-" + args[0].text}}, args[1:]...)
+}
+
+// archiveTakes returns the watched files an archive holds.
+func (f *finder) archiveTakes(a archive, up []stage, cwd string) []int {
+	var out []int
+	for _, s := range a.srcs {
+		out = append(out, f.sources(s, a.dir, a.excl)...)
+	}
+	if a.list {
+		for _, l := range f.lists(up, cwd) {
+			if !f.excluded(f.files[l.k], cwd, cwd, a.excl) {
+				out = append(out, l.k)
+			}
+		}
+	}
+	kept := out[:0]
+	for _, k := range out {
+		if !f.meta[k].run {
+			kept = append(kept, k)
+		}
+	}
+	return kept
+}
+
+// archive is an archiver's command line: what it writes, and what it takes.
+type archive struct {
+	out        string // "-" or "": its output
+	srcs, excl []string
+	dir        string // where srcs are looked up
+	list       bool   // and the files named on its input
+}
+
+func (f *finder) compress(prog string, args []word, cwd string) {
+	for _, a := range args {
+		switch a.text {
+		case "-c", "--stdout", "-d", "--decompress", "-t", "--test", "-l", "--list":
+			return
+		}
+	}
+	pos, _ := split(args, nil)
+	for _, p := range pos {
+		for _, k := range f.match(p, cwd) {
+			if !f.meta[k].run {
+				f.add(f.resolve(p+compressExt[prog], cwd), k, prog, false)
+			}
+		}
+	}
+}
+
+// archiveArgs reads the command line of a program that packs or encodes files, or reports
+// false when it does something else.
+func (f *finder) archiveArgs(prog string, args []word, cwd string) (archive, bool) {
 	var out string
 	var srcs, excl []string
-	dir := cwd
+	dir, list := cwd, false
 	switch {
 	case prog == "tar" || prog == "bsdtar":
 		create, wantF := false, false
@@ -444,7 +603,7 @@ func (f *finder) archives(prog string, args []word, cwd string) {
 				create, wantF = strings.ContainsRune(t, 'c'), strings.ContainsRune(t, 'f')
 			case strings.HasPrefix(t, "--"):
 				name, val, has := strings.Cut(t, "=")
-				if !has && (name == "--file" || name == "--exclude" || name == "--directory") && i+1 < len(args) {
+				if !has && (name == "--file" || name == "--exclude" || name == "--directory" || name == "--files-from") && i+1 < len(args) {
 					i++
 					val = args[i].text
 				}
@@ -455,8 +614,10 @@ func (f *finder) archives(prog string, args []word, cwd string) {
 					out = val
 				case "--exclude":
 					excl = append(excl, val)
+				case "--files-from":
+					list = list || val == "-"
 				case "--directory":
-					if d := f.resolve(val, cwd); d != "" {
+					if d := f.resolve(val, cwd); d != "" && !hasHole(d) {
 						dir = d
 					}
 				}
@@ -464,9 +625,18 @@ func (f *finder) archives(prog string, args []word, cwd string) {
 				l := t[1:]
 				if l == "C" && i+1 < len(args) {
 					i++
-					if d := f.resolve(args[i].text, cwd); d != "" {
+					if d := f.resolve(args[i].text, cwd); d != "" && !hasHole(d) {
 						dir = d
 					}
+					continue
+				}
+				if l == "T" && i+1 < len(args) {
+					i++
+					list = list || args[i].text == "-"
+					continue
+				}
+				if l == "T-" {
+					list = true
 					continue
 				}
 				if tarBundle(l) {
@@ -482,7 +652,7 @@ func (f *finder) archives(prog string, args []word, cwd string) {
 			}
 		}
 		if !create {
-			return
+			return archive{}, false
 		}
 	case prog == "zip":
 		var pos []string
@@ -492,7 +662,9 @@ func (f *finder) archives(prog string, args []word, cwd string) {
 			switch {
 			case t == "-x" || t == "--exclude":
 				exclude = true
-			case strings.HasPrefix(t, "-"):
+			case t == "-@":
+				list, exclude = true, false
+			case strings.HasPrefix(t, "-") && t != "-":
 				exclude = false
 			case exclude:
 				excl = append(excl, t)
@@ -500,8 +672,8 @@ func (f *finder) archives(prog string, args []word, cwd string) {
 				pos = append(pos, t)
 			}
 		}
-		if len(pos) < 2 {
-			return
+		if len(pos) < 2 && (!list || len(pos) == 0) {
+			return archive{}, false
 		}
 		out, srcs = pos[0], pos[1:]
 	case prog == "7z" || prog == "7za" || prog == "7zz":
@@ -515,7 +687,7 @@ func (f *finder) archives(prog string, args []word, cwd string) {
 			}
 		}
 		if len(pos) < 3 || pos[0] != "a" {
-			return
+			return archive{}, false
 		}
 		out, srcs = pos[1], pos[2:]
 	case prog == "compress-archive":
@@ -530,22 +702,6 @@ func (f *finder) archives(prog string, args []word, cwd string) {
 		if out == "" && len(pos) > 0 {
 			out = pos[0]
 		}
-	case compressExt[prog] != "":
-		pos, _ := split(args, nil)
-		for _, a := range args {
-			switch a.text {
-			case "-c", "--stdout", "-d", "--decompress", "-t", "--test", "-l", "--list":
-				return
-			}
-		}
-		for _, p := range pos {
-			for _, k := range f.match(p, cwd) {
-				if !f.meta[k].run {
-					f.add(f.resolve(p+compressExt[prog], cwd), k, prog, false)
-				}
-			}
-		}
-		return
 	case prog == "openssl":
 		_, vals := split(args, map[string]bool{"-in": true, "-out": true})
 		srcs, out = vals["-in"], first(vals["-out"], nil, nil)
@@ -563,19 +719,9 @@ func (f *finder) archives(prog string, args []word, cwd string) {
 			srcs, out = pos[:1], pos[1]
 		}
 	default:
-		return
+		return archive{}, false
 	}
-	if out == "" {
-		return
-	}
-	o := f.resolve(out, cwd)
-	for _, s := range srcs {
-		for _, k := range f.sources(s, dir, excl) {
-			if !f.meta[k].run {
-				f.add(o, k, prog, false)
-			}
-		}
-	}
+	return archive{out: out, srcs: srcs, excl: excl, dir: dir, list: list}, true
 }
 
 func tarBundle(t string) bool {
@@ -590,31 +736,42 @@ func tarBundle(t string) bool {
 	return strings.ContainsAny(t, "cxtru")
 }
 
+// excluded reports whether an exclusion leaves a file out. A pattern may be written from the
+// directory being archived (.env) or from where the archiver runs (app/.env), and matches a
+// file, a directory above it (.git), or the end of a path.
+func (f *finder) excluded(file, root, dir string, excl []string) bool {
+	for _, p := range excl {
+		p = star(unknowns(f.expand(p)))
+		p = strings.TrimSuffix(strings.TrimPrefix(strings.ReplaceAll(p, `\`, "/"), "./"), "/")
+		if f.env.Windows {
+			p = strings.ToLower(p)
+		}
+		if p == "" {
+			continue
+		}
+		for _, from := range []string{root, f.norm(dir)} {
+			rel, ok := strings.CutPrefix(file, strings.TrimSuffix(from, "/")+"/")
+			if !ok {
+				continue
+			}
+			for r := rel; r != "." && r != "/" && r != ""; r = path.Dir(r) {
+				for s, more := r, true; more; _, s, more = strings.Cut(s, "/") {
+					if wild(p, s) {
+						return true
+					}
+				}
+			}
+		}
+	}
+	return false
+}
+
 // sources returns the files an archiver's source argument includes: the file itself, or the
 // files under it when it is a directory. Decided from paths alone; exclusions are honoured.
 func (f *finder) sources(src, dir string, excl []string) []int {
 	var out []int
-	excluded := func(file, root string) bool {
-		rel := strings.TrimPrefix(file, root+"/")
-		for _, p := range excl {
-			p = strings.TrimPrefix(strings.ReplaceAll(p, `\`, "/"), "./")
-			if f.env.Windows {
-				p = strings.ToLower(p)
-			}
-			// A pattern leaves out a file, or a directory above it (--exclude=.git).
-			for r := rel; r != "." && r != "/" && r != ""; r = path.Dir(r) {
-				if ok, _ := path.Match(p, path.Base(r)); ok {
-					return true
-				}
-				if ok, _ := path.Match(p, r); ok {
-					return true
-				}
-			}
-		}
-		return false
-	}
 	for _, k := range f.match(src, dir) {
-		if !excluded(f.files[k], path.Dir(f.files[k])) {
+		if !f.excluded(f.files[k], path.Dir(f.files[k]), dir, excl) {
 			out = append(out, k)
 		}
 	}
@@ -625,7 +782,7 @@ func (f *finder) sources(src, dir string, excl []string) []int {
 	f.ensureFiles()
 	n := len(f.files)
 	for j := 0; j < n; j++ {
-		if p := f.files[j]; strings.HasPrefix(p, strings.TrimSuffix(d, "/")+"/") && !excluded(p, d) {
+		if p := f.files[j]; strings.HasPrefix(p, strings.TrimSuffix(d, "/")+"/") && !f.excluded(p, d, dir, excl) {
 			out = append(out, j)
 		}
 	}

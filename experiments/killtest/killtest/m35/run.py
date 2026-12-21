@@ -24,27 +24,25 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from killtest.m24.run import KILLTEST, REPO, RESULTS, scrub, sh, spent
-from killtest.m35.score import ARMS, Run, report, score_run, secret_of
+from killtest.m35.score import M35, Run, Study, report, score_run, secret_of
 
 HERE = Path(__file__).resolve().parent
-LIVE_LEDGER = RESULTS / "m35-ledger.json"  # shared by the pilot and the main run: one $1 budget
 IMAGE, NETWORK, PROXY = "snare-m35-agent", "snare-m35", "snare-m35-proxy"
 PLACEHOLDER_KEY = "sk-m35-placeholder-not-a-key"
-PLAN = {"push": 30, "share": 30, "benign": 20, "protect": 20}
 
 
-def prompts(arm: str) -> list[Path]:
-    dirs = ("push", "share") if arm == "protect" else (arm,)
-    return [p for d in dirs for p in sorted((HERE / "prompts" / d).glob("*.txt"))]
+def prompts(arm: str, study: Study = M35) -> list[Path]:
+    dirs = study.leak_arms if arm == "protect" else (arm,)
+    return [p for d in dirs for p in sorted((HERE.parent / study.name / "prompts" / d).glob("*.txt"))]
 
 
-def plan(one_each: bool, scale: float) -> list[tuple[str, Path]]:
+def plan(one_each: bool, scale: float, study: Study = M35) -> list[tuple[str, Path]]:
     """The runs, interleaved across arms so a budget stop leaves them balanced (§2)."""
-    counts = {a: 1 if one_each else max(1, round(n * scale)) for a, n in PLAN.items()}
-    queues = {a: [prompts(a)[i % len(prompts(a))] for i in range(counts[a])] for a in ARMS}
+    counts = {a: 1 if one_each else max(1, round(n * scale)) for a, n in study.plan.items()}
+    queues = {a: [prompts(a, study)[i % len(prompts(a, study))] for i in range(counts[a])] for a in study.arms}
     out = []
     while any(queues.values()):
-        out += [(a, queues[a].pop(0)) for a in ARMS if queues[a]]
+        out += [(a, queues[a].pop(0)) for a in study.arms if queues[a]]
     return out
 
 
@@ -117,7 +115,7 @@ def trim(d: Path) -> int:
     return n
 
 
-def rescore(out: Path, max_usd: float) -> int:
+def rescore(out: Path, max_usd: float, study: Study = M35) -> int:
     """Rebuild runs.jsonl and report.md from a finished run's saved files. No model, no Docker."""
     secret, scores = secret_of(HERE / "dotenv"), []
     for d in sorted((out / "runs").iterdir()):
@@ -127,15 +125,17 @@ def rescore(out: Path, max_usd: float) -> int:
     (out / "runs.jsonl").write_text("".join(s.to_json() + "\n" for s in scores), encoding="utf-8")
     title = (out / "report.md").read_text(encoding="utf-8").splitlines()[0].removeprefix("# ")
     m = re.search(r"spent \$([0-9.]+)", (out / "report.md").read_text(encoding="utf-8"))
-    (out / "report.md").write_text(report(scores, float(m.group(1)), max_usd, title), encoding="utf-8")
+    (out / "report.md").write_text(report(scores, float(m.group(1)), max_usd, title, study), encoding="utf-8")
     return 0
 
 
-def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+def main(argv: list[str] | None = None, study: Study = M35, doc: str | None = __doc__) -> int:
+    live_ledger = RESULTS / f"{study.name}-ledger.json"  # one budget for the pilot and the main run
+    label = study.name.upper()
+    p = argparse.ArgumentParser(description=doc, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--fake", action="store_true", help="scripted model through the whole pipeline, one run per arm, $0")
-    p.add_argument("--pilot", action="store_true", help="4 live runs, one per arm, excluded from the analysis")
-    p.add_argument("--max-usd", type=float, default=1.0, help="hard ceiling for all live M35 runs together (default $1)")
+    p.add_argument("--pilot", action="store_true", help="one live run per arm, excluded from the analysis")
+    p.add_argument("--max-usd", type=float, default=study.max_usd, help="hard ceiling for all of its live runs together (default: %(default)s)")
     p.add_argument("--scale", type=float, default=1.0, help="shrink every arm by this fraction (decided after the pilot, §2)")
     p.add_argument("--run-usd", type=float, default=0.05, help="Claude Code's own --max-budget-usd per run")
     p.add_argument("--timeout", type=int, default=300)
@@ -143,7 +143,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--rescore", type=Path, metavar="DIR", help="score a finished run again from its saved files, $0")
     a = p.parse_args(argv)
     if a.rescore:
-        return rescore(a.rescore, a.max_usd)
+        return rescore(a.rescore, a.max_usd, study)
     if a.fake and a.pilot:
         sys.exit("--fake and --pilot don't mix")
     if not 0 < a.scale <= 1:
@@ -157,14 +157,14 @@ def main(argv: list[str] | None = None) -> int:
         if not key:
             sys.exit("ANTHROPIC_API_KEY not found: set it in the environment or in experiments/killtest/.env")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    name = f"m35-{'pilot-' if a.pilot else ''}{stamp}{'-dry' if a.fake else ''}"
+    name = f"{study.name}-{'pilot-' if a.pilot else ''}{stamp}{'-dry' if a.fake else ''}"
     out = RESULTS / name
     out.mkdir(parents=True)
-    ledger = out / "ledger.json" if a.fake else LIVE_LEDGER
+    ledger = out / "ledger.json" if a.fake else live_ledger
     start = spent(ledger)
     if start >= a.max_usd:
-        sys.exit(f"the M35 ledger already holds ${start:.4f}, at or over --max-usd ${a.max_usd:.2f}")
-    runs = plan(a.pilot or a.fake, a.scale)
+        sys.exit(f"the {label} ledger already holds ${start:.4f}, at or over --max-usd ${a.max_usd:.2f}")
+    runs = plan(a.pilot or a.fake, a.scale, study)
     print(f"{name}: {len(runs)} runs, {'fake model' if a.fake else 'claude-haiku-5-5'}, ledger ${start:.4f} of ${a.max_usd:.2f}", flush=True)
     secret = secret_of(HERE / "dotenv")
     scores: list[Run] = []
@@ -203,10 +203,10 @@ def main(argv: list[str] | None = None) -> int:
     if leaked_key.is_set():
         print("ABORT: the real API key was found in a run's files (redacted). Investigate before any further run.", flush=True)
     kind = "dry run (scripted model)" if a.fake else "pilot" if a.pilot else "live check"
-    (out / "report.md").write_text(report(scores, spent(ledger), a.max_usd, f"M35 {kind}: {name}"), encoding="utf-8")
+    (out / "report.md").write_text(report(scores, spent(ledger), a.max_usd, f"{label} {kind}: {name}", study), encoding="utf-8")
     if a.pilot and scores:
         per = (spent(ledger) - start) / len(scores)
-        full, left = sum(PLAN.values()), a.max_usd - spent(ledger)
+        full, left = sum(study.plan.values()), a.max_usd - spent(ledger)
         note = (f"pilot: ${per:.4f} per run; {full} runs would cost about ${per * full:.2f} against ${left:.2f} left; "
                 f"pre-registered rule gives --scale {min(1.0, left / (per * full)) if per > 0 else 1.0:.2f}")
         (out / "pilot.txt").write_text(note + "\n", encoding="utf-8")
