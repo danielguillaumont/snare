@@ -116,6 +116,19 @@ func (f *finder) listFile(t, cwd string) []listed {
 	return out
 }
 
+// listFile returns the watched files a list file names (M37 rule 1), written as the list
+// that made it wrote them: relative to where it ran, here.
+func (f *finder) listFile(t, cwd string) []listed {
+	var out []listed
+	for _, k := range f.match(t, cwd) {
+		if f.meta[k].list {
+			from := f.meta[k].from
+			out = append(out, listed{from, strings.TrimPrefix(f.files[from], strings.TrimSuffix(f.norm(cwd), "/")+"/")})
+		}
+	}
+	return out
+}
+
 // under returns the watched files below dir that are secrets, not scripts or repositories.
 func (f *finder) under(dir string) []int {
 	f.ensureFiles()
