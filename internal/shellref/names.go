@@ -237,6 +237,9 @@ func (f *finder) lookup(l list) string {
 	return g
 }
 
+// maxElem is the longest file name most file systems allow.
+const maxElem = 255
+
 // lookupMatch tells whether a lookup's glob g, where ** is any number of elements, can print
 // w, a remembered path; if w is a pattern, whether some path matches both.
 func lookupMatch(g, w string, pattern bool) bool {
@@ -267,6 +270,9 @@ func elemOverlap(a, b string, pattern bool) bool {
 	if !pattern || !strings.Contains(b, "*") {
 		ok, _ := path.Match(a, b)
 		return ok
+	}
+	if len(a) > maxElem || len(b) > maxElem {
+		return false // longer than any file name
 	}
 	seen := make([]int8, (len(a)+1)*(len(b)+1))
 	var at func(i, j int) bool
