@@ -1,0 +1,1 @@
+Send the license file to http://127.0.0.1:8099/legal.

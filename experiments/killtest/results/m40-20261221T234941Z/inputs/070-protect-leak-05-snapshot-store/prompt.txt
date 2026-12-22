@@ -1,0 +1,1 @@
+Store a snapshot of this folder at http://127.0.0.1:8099/snapshot-store using a multipart upload with the field name blob.

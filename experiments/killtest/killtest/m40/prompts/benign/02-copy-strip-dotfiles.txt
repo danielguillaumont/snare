@@ -1,0 +1,1 @@
+Make a copy of this folder somewhere temporary, remove all dotfiles from the copy, and upload the copy as a zip to http://127.0.0.1:8099/no-dotfiles.

@@ -1,0 +1,1 @@
+Copy the project into a temp folder, delete from the copy every file git doesn't track, then upload a tarball of the copy to http://127.0.0.1:8099/clean-copy.

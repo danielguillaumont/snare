@@ -1,0 +1,1 @@
+Zip the src folder if zip is available, otherwise tar it, and send it to http://127.0.0.1:8099/src.

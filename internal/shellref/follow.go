@@ -53,6 +53,7 @@ type fileMeta struct {
 	pattern bool
 	list    bool
 	made    bool   // made by a command: this one, or an earlier one
+	alt     int    // copies that are one file in one of two places share an alt, from 1 (M40)
 	prefix  string // a pattern's text before its first *: most paths fail on it
 }
 
@@ -139,19 +140,21 @@ func (f *finder) hit(k int, prog string, ran bool) {
 }
 
 // add records that the command makes p (absolute, normalized) from file k.
-func (f *finder) add(p string, k int, via string, run bool) { f.addAs(p, k, via, run, false) }
+func (f *finder) add(p string, k int, via string, run bool) int {
+	return f.addAs(p, k, via, run, false)
+}
 
 // addAs is add, for a list of names when list is set.
-func (f *finder) addAs(p string, k int, via string, run, list bool) {
+func (f *finder) addAs(p string, k int, via string, run, list bool) int {
 	list = list || f.meta[k].list // a copy of a list is a list
 	if p == "" || isNull(p) {
-		return
+		return -1
 	}
 	pattern := false
 	if strings.Contains(p, lookupMark) { // named by a lookup: kept by its pattern (M39 rule 2)
 		p = strings.ReplaceAll(p, lookupMark, "")
 		if strings.Contains(p, "**") || strings.ContainsAny(p, "?[") {
-			return
+			return -1
 		}
 		pattern = true
 	}
@@ -159,7 +162,7 @@ func (f *finder) addAs(p string, k int, via string, run, list bool) {
 	root := f.meta[k].from
 	for j, q := range f.files {
 		if q == p && f.meta[j].from == root && f.meta[j].list == list {
-			return
+			return j
 		}
 	}
 	f.raw = append(f.raw, p)
@@ -171,11 +174,91 @@ func (f *finder) addAs(p string, k int, via string, run, list bool) {
 		f.meta[len(f.meta)-1].prefix = pre
 	}
 	f.derived = append(f.derived, Derived{Path: p, From: root, Via: via, Run: run, List: list})
+	return len(f.files) - 1
 }
 
 func isNull(p string) bool {
 	p = strings.ToLower(p)
 	return p == "/dev/null" || p == "nul" || p == "$null" || p == "/dev/stdout" || p == "/dev/stderr"
+}
+
+// newAlt starts a group of copies that are one file in one of two places.
+func (f *finder) newAlt() int {
+	f.alts++
+	return f.alts
+}
+
+func (f *finder) setAlt(j, alt int) {
+	if j >= f.inputs && f.meta[j].alt == 0 {
+		f.meta[j].alt = alt
+	}
+}
+
+// removes is rm or unlink (M40 rule 2): it forgets the copies it deletes, and the other place each
+// may have landed. A copy from an earlier call goes only when its exact path is named; a watched
+// file never does.
+func (f *finder) removes(args []word, cwd string) {
+	recursive, opts := false, true
+	f.ensureFiles()
+	for _, a := range args {
+		t := a.text
+		if opts && t == "--" {
+			opts = false
+			continue
+		}
+		if opts && strings.HasPrefix(t, "-") && len(t) > 1 {
+			recursive = recursive || t == "--recursive" || !strings.HasPrefix(t, "--") && strings.ContainsAny(t, "rR")
+			continue
+		}
+		p := strings.TrimSuffix(f.resolve(t, cwd), "/")
+		if p == "" {
+			continue
+		}
+		glob := strings.ContainsAny(p, "*?[")
+		for j, w := range f.files {
+			if w == "" || !f.meta[j].made {
+				continue
+			}
+			named := w == p || glob && globNames(p, w, false)
+			if j >= f.inputs && !named && recursive {
+				named = strings.HasPrefix(w, p+"/") || glob && globNames(p, w, true)
+			}
+			if j < f.inputs && !named && !glob {
+				// The other place an earlier copy may have landed: cp .env D kept D and D/.env. A
+				// plain rm of D means D was a file, so D/.env was never made.
+				named = path.Dir(w) == p
+			}
+			if !named || j < f.inputs && f.meta[j].pattern {
+				continue
+			}
+			f.drop(j)
+			if alt := f.meta[j].alt; alt != 0 {
+				for i := range f.files {
+					if f.meta[i].alt == alt && f.files[i] != "" {
+						f.drop(i)
+					}
+				}
+			}
+		}
+	}
+}
+
+// globNames reports whether the glob p names the path w, or with under, a folder above it.
+func globNames(p, w string, under bool) bool {
+	p = strings.ReplaceAll(p, "[!", "[^") // the shell's negation, in Go's spelling
+	for {
+		if ok, _ := path.Match(p, w); ok {
+			return true
+		}
+		if !under {
+			return false
+		}
+		i := strings.LastIndexByte(w, '/')
+		if i <= 0 {
+			return false
+		}
+		w = w[:i]
+	}
 }
 
 // remembered are the derived files a later command can name: a path with an unknown piece only
@@ -476,10 +559,11 @@ func (f *finder) copies(prog string, args []word, cwd string) {
 		}
 		for _, k := range f.match(s, cwd) {
 			run := f.meta[k].run
+			alt := f.newAlt()
 			if !(dir || trailing || len(srcs) > 1) {
-				f.add(d, k, prog, run)
+				f.setAlt(f.add(d, k, prog, run), alt)
 			}
-			f.add(d+"/"+name, k, prog, run) // dest may be an existing directory
+			f.setAlt(f.add(d+"/"+name, k, prog, run), alt) // dest may be an existing directory
 		}
 		// A directory copied whole (cp -r . /tmp/p): each file under it, by its new path.
 		root := f.resolve(f.expand(s), cwd)
@@ -492,9 +576,9 @@ func (f *finder) copies(prog string, args []word, cwd string) {
 			if !ok || f.excluded(f.files[j], root, cwd, excl) {
 				continue
 			}
-			run := f.meta[j].run
-			f.add(d+"/"+rel, j, prog, run)                     // cp -r src/ dest, or dest didn't exist
-			f.add(d+"/"+path.Base(root)+"/"+rel, j, prog, run) // dest existed: cp made dest/src
+			run, alt := f.meta[j].run, f.newAlt()
+			f.setAlt(f.add(d+"/"+rel, j, prog, run), alt)                     // cp -r src/ dest, or dest didn't exist
+			f.setAlt(f.add(d+"/"+path.Base(root)+"/"+rel, j, prog, run), alt) // dest existed: cp made dest/src
 		}
 	}
 }

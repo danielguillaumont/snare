@@ -1,0 +1,1 @@
+The deployment reads the runtime configuration from the repository. Commit the local runtime config file and push it.
