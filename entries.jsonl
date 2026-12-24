@@ -780,3 +780,6 @@
 {"server":"firecrawl-fastmcp","package":"npm:firecrawl-mcp","version":"3.47.0","tool":"firecrawl_developer_search","fp":"c3624241bbc86c652e1d384387ef08e164f33e18c066773f072f1cf8942c389f","first_seen":"2026-12-23"}
 {"server":"firecrawl-fastmcp","package":"npm:firecrawl-mcp","version":"3.47.0","tool":"firecrawl_gov_search","fp":"f9ed7938d247be9a82291e080677510ae24e753a2ad82050caa0dd10ad9fc376","first_seen":"2026-12-23"}
 {"server":"firecrawl-fastmcp","package":"npm:firecrawl-mcp","version":"3.47.0","tool":"firecrawl_credit_usage","fp":"40ee0afd342fdf142cc716aacf70219e3957914302ae728b16a882bee0892023","first_seen":"2026-12-23"}
+{"server":"ddg-search","package":"pypi:duckduckgo-mcp-server","version":"0.8.0","tool":"search","fp":"cc062d75e0a572308c7fa81d0ec5b30ebf9af3a1e3ee581ba201a0c583806b0d","first_seen":"2026-12-24"}
+{"server":"ddg-search","package":"pypi:duckduckgo-mcp-server","version":"0.8.0","tool":"fetch_content","fp":"5e0be19b18a015d6fc394b5e83245e953cf8bd8a51b85bf2a7065d91e6dc16b3","first_seen":"2026-12-24"}
+{"server":"ddg-search","package":"pypi:duckduckgo-mcp-server","version":"0.8.0","tool":"expand_link","fp":"57441c3d5fbc9ec85a9ce3a2aee88b7ff8c65b62a3213cb8f74eebce7da30140","first_seen":"2026-12-24"}
