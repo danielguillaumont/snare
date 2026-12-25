@@ -492,3 +492,41 @@
 {"date":"2026-12-24","package":"npm:@modelcontextprotocol/server-slack","version":"2025.4.25","tools":0,"error":"initialize: server exited"}
 {"date":"2026-12-24","package":"npm:@modelcontextprotocol/server-gitlab","version":"2025.4.25","tools":0,"error":"initialize: server exited"}
 {"date":"2026-12-24","package":"npm:@modelcontextprotocol/server-google-maps","version":"0.6.2","tools":0,"error":"initialize: server exited"}
+{"date":"2026-12-25","package":"npm:@modelcontextprotocol/server-filesystem","version":"2.5.0","server":"secure-filesystem-server","tools":18}
+{"date":"2026-12-25","package":"npm:@modelcontextprotocol/server-memory","version":"2.2.4","server":"memory-server","tools":9}
+{"date":"2026-12-25","package":"npm:@modelcontextprotocol/server-gdrive","version":"2025.1.14","tools":0,"error":"initialize: server exited"}
+{"date":"2026-12-25","package":"npm:@modelcontextprotocol/server-aws-kb-retrieval","version":"0.6.2","server":"aws-kb-retrieval-server","tools":1}
+{"date":"2026-12-25","package":"npm:@modelcontextprotocol/server-everart","version":"0.6.2","tools":0,"error":"initialize: server exited"}
+{"date":"2026-12-25","package":"npm:@playwright/mcp","version":"0.0.88","server":"Playwright","tools":25}
+{"date":"2026-12-25","package":"npm:@upstash/context7-mcp","version":"4.9.20","server":"Context7","tools":2}
+{"date":"2026-12-25","package":"npm:@notionhq/notion-mcp-server","version":"2.7.0","server":"Notion API","tools":24}
+{"date":"2026-12-25","package":"npm:@browsermcp/mcp","version":"2.5.0","server":"Browser MCP","tools":1}
+{"date":"2026-12-25","package":"npm:firecrawl-mcp","version":"3.47.0","server":"firecrawl-fastmcp","tools":26}
+{"date":"2026-12-25","package":"npm:@supabase/mcp-server-supabase","version":"0.23.0","tools":0,"error":"initialize: server exited"}
+{"date":"2026-12-25","package":"npm:tavily-mcp","version":"0.2.22","server":"tavily-mcp","tools":5}
+{"date":"2026-12-25","package":"npm:@modelcontextprotocol/server-everything","version":"2.5.0","server":"mcp-servers/everything","tools":16}
+{"date":"2026-12-25","package":"npm:exa-mcp-server","version":"3.7.0","server":"exa-search-server","tools":2}
+{"date":"2026-12-25","package":"npm:@wonderwhy-er/desktop-commander","version":"0.3.9","server":"desktop-commander","tools":25}
+{"date":"2026-12-25","package":"npm:@executeautomation/playwright-mcp-server","version":"1.0.12","server":"playwright-mcp","tools":33}
+{"date":"2026-12-25","package":"npm:@sentry/mcp-server","version":"4.9.0","tools":0,"error":"initialize: server exited"}
+{"date":"2026-12-25","package":"npm:@heroku/mcp-server","version":"1.3.0","server":"Heroku MCP Server","tools":35}
+{"date":"2026-12-25","package":"npm:@kimtaeyoon83/mcp-server-youtube-transcript","version":"0.1.1","server":"mcp-servers-youtube-transcript","tools":1}
+{"date":"2026-12-25","package":"npm:@hubspot/mcp-server","version":"0.4.0","tools":0,"error":"initialize: server exited"}
+{"date":"2026-12-25","package":"npm:@stripe/mcp","version":"0.3.4","tools":0,"error":"initialize: server exited"}
+{"date":"2026-12-25","package":"npm:@azure/mcp","version":"4.0.0-beta.14","server":"Azure MCP Server","tools":74}
+{"date":"2026-12-25","package":"npm:mcp-server-kubernetes","version":"4.2.5","server":"kubernetes","tools":23}
+{"date":"2026-12-25","package":"npm:@modelcontextprotocol/server-sequential-thinking","version":"2.2.2","server":"sequential-thinking-server","tools":1}
+{"date":"2026-12-25","package":"npm:@agentdeskai/browser-tools-mcp","version":"2.0.4","server":"browser-tools-mcp","tools":16}
+{"date":"2026-12-25","package":"pypi:mcp-server-fetch","version":"2026.12.18","server":"mcp-fetch","tools":1}
+{"date":"2026-12-25","package":"pypi:mcp-server-git","version":"2026.12.18","server":"mcp-git","tools":15}
+{"date":"2026-12-25","package":"pypi:mcp-server-time","version":"2026.12.18","server":"mcp-time","tools":3}
+{"date":"2026-12-25","package":"pypi:mcp-server-sqlite","version":"2025.4.25","tools":0,"error":"initialize: server exited"}
+{"date":"2026-12-25","package":"pypi:markitdown-mcp","version":"0.0.1a9","server":"markitdown","tools":1}
+{"date":"2026-12-25","package":"pypi:awslabs.aws-documentation-mcp-server","version":"1.2.8","server":"awslabs.aws-documentation-mcp-server","tools":5}
+{"date":"2026-12-25","package":"pypi:duckduckgo-mcp-server","version":"0.8.0","server":"ddg-search","tools":3}
+{"date":"2026-12-25","package":"npm:@modelcontextprotocol/server-github","version":"2025.4.8","server":"github-mcp-server","tools":26}
+{"date":"2026-12-25","package":"npm:@modelcontextprotocol/server-puppeteer","version":"2025.5.12","server":"example-servers/puppeteer","tools":7}
+{"date":"2026-12-25","package":"npm:@modelcontextprotocol/server-brave-search","version":"0.6.2","tools":0,"error":"initialize: server exited"}
+{"date":"2026-12-25","package":"npm:@modelcontextprotocol/server-slack","version":"2025.4.25","tools":0,"error":"initialize: server exited"}
+{"date":"2026-12-25","package":"npm:@modelcontextprotocol/server-gitlab","version":"2025.4.25","tools":0,"error":"initialize: server exited"}
+{"date":"2026-12-25","package":"npm:@modelcontextprotocol/server-google-maps","version":"0.6.2","tools":0,"error":"initialize: server exited"}
