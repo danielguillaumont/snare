@@ -1,47 +1,47 @@
 # Snare pin log: churn
 
-Generated from the signed log (842 entries) and the run records, 2026-12-12 to 2026-12-29. Method: docs/M22-pin-log.md §2.3 in the Snare repository.
+Generated from the signed log (842 entries) and the run records, 2026-12-12 to 2026-12-30. Method: docs/M22-pin-log.md §2.3 in the Snare repository.
 
 - **Servers listed at least once:** 27 of 38 tried.
 - **Version bumps that changed a tool definition:** 13 of 32 (41%, 95% CI 26–58%).
 
 | Package | Server | Days | Runs ok | Versions | Bumps | Bumps changing definitions | Tools added | removed | changed |
 |---|---|---|---|---|---|---|---|---|---|
-| `npm:@agentdeskai/browser-tools-mcp` | browser-tools-mcp | 17 | 18/18 | 1 | 0 | 0 | 0 | 0 | 0 |
-| `npm:@azure/mcp` | Azure MCP Server | 17 | 18/18 | 2 | 1 | 1 | 5 | 0 | 3 |
-| `npm:@browsermcp/mcp` | Browser MCP | 17 | 18/18 | 1 | 0 | 0 | 0 | 0 | 0 |
-| `npm:@executeautomation/playwright-mcp-server` | playwright-mcp | 17 | 18/18 | 1 | 0 | 0 | 0 | 0 | 0 |
-| `npm:@heroku/mcp-server` | Heroku MCP Server | 17 | 18/18 | 1 | 0 | 0 | 0 | 0 | 0 |
-| `npm:@hubspot/mcp-server` |  | 17 | 0/18 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `npm:@kimtaeyoon83/mcp-server-youtube-transcript` | mcp-servers-youtube-transcript | 17 | 18/18 | 1 | 0 | 0 | 0 | 0 | 0 |
-| `npm:@modelcontextprotocol/server-aws-kb-retrieval` | aws-kb-retrieval-server | 17 | 18/18 | 1 | 0 | 0 | 0 | 0 | 0 |
-| `npm:@modelcontextprotocol/server-brave-search` |  | 17 | 0/18 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `npm:@modelcontextprotocol/server-everart` |  | 17 | 0/18 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `npm:@modelcontextprotocol/server-everything` | mcp-servers/everything | 17 | 18/18 | 3 | 2 | 0 | 0 | 0 | 0 |
-| `npm:@modelcontextprotocol/server-filesystem` | secure-filesystem-server | 17 | 18/18 | 3 | 2 | 2 | 2 | 0 | 10 |
-| `npm:@modelcontextprotocol/server-gdrive` |  | 17 | 0/18 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `npm:@modelcontextprotocol/server-github` | github-mcp-server | 17 | 18/18 | 1 | 0 | 0 | 0 | 0 | 0 |
-| `npm:@modelcontextprotocol/server-gitlab` |  | 17 | 0/18 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `npm:@modelcontextprotocol/server-google-maps` |  | 17 | 0/18 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `npm:@modelcontextprotocol/server-memory` | memory-server | 17 | 18/18 | 2 | 1 | 1 | 0 | 0 | 2 |
-| `npm:@modelcontextprotocol/server-puppeteer` | example-servers/puppeteer | 17 | 18/18 | 1 | 0 | 0 | 0 | 0 | 0 |
-| `npm:@modelcontextprotocol/server-sequential-thinking` | sequential-thinking-server | 17 | 18/18 | 2 | 1 | 0 | 0 | 0 | 0 |
-| `npm:@modelcontextprotocol/server-slack` |  | 17 | 0/18 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `npm:@notionhq/notion-mcp-server` | Notion API | 17 | 18/18 | 2 | 1 | 0 | 0 | 0 | 0 |
-| `npm:@playwright/mcp` | Playwright | 17 | 18/18 | 2 | 1 | 1 | 0 | 0 | 1 |
-| `npm:@sentry/mcp-server` |  | 17 | 0/18 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `npm:@stripe/mcp` |  | 17 | 0/18 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `npm:@supabase/mcp-server-supabase` |  | 17 | 0/18 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `npm:@upstash/context7-mcp` | Context7 | 17 | 18/18 | 9 | 8 | 0 | 0 | 0 | 0 |
-| `npm:@wonderwhy-er/desktop-commander` | desktop-commander | 17 | 18/18 | 3 | 2 | 0 | 0 | 0 | 0 |
-| `npm:exa-mcp-server` | exa-search-server | 17 | 18/18 | 3 | 2 | 0 | 0 | 0 | 0 |
-| `npm:firecrawl-mcp` | firecrawl-fastmcp | 17 | 18/18 | 5 | 4 | 4 | 0 | 2 | 7 |
-| `npm:mcp-server-kubernetes` | kubernetes | 17 | 18/18 | 1 | 0 | 0 | 0 | 0 | 0 |
-| `npm:tavily-mcp` | tavily-mcp | 17 | 18/18 | 1 | 0 | 0 | 0 | 0 | 0 |
-| `pypi:awslabs.aws-documentation-mcp-server` | awslabs.aws-documentation-mcp-server | 17 | 18/18 | 1 | 0 | 0 | 0 | 0 | 0 |
-| `pypi:duckduckgo-mcp-server` | ddg-search | 17 | 18/18 | 2 | 1 | 1 | 0 | 0 | 2 |
-| `pypi:markitdown-mcp` | markitdown | 17 | 18/18 | 1 | 0 | 0 | 0 | 0 | 0 |
-| `pypi:mcp-server-fetch` | mcp-fetch | 17 | 18/18 | 3 | 2 | 1 | 0 | 0 | 1 |
-| `pypi:mcp-server-git` | mcp-git | 17 | 18/18 | 3 | 2 | 1 | 1 | 0 | 14 |
-| `pypi:mcp-server-sqlite` |  | 17 | 0/18 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `pypi:mcp-server-time` | mcp-time | 17 | 18/18 | 3 | 2 | 1 | 0 | 0 | 3 |
+| `npm:@agentdeskai/browser-tools-mcp` | browser-tools-mcp | 18 | 19/19 | 1 | 0 | 0 | 0 | 0 | 0 |
+| `npm:@azure/mcp` | Azure MCP Server | 18 | 19/19 | 2 | 1 | 1 | 5 | 0 | 3 |
+| `npm:@browsermcp/mcp` | Browser MCP | 18 | 19/19 | 1 | 0 | 0 | 0 | 0 | 0 |
+| `npm:@executeautomation/playwright-mcp-server` | playwright-mcp | 18 | 19/19 | 1 | 0 | 0 | 0 | 0 | 0 |
+| `npm:@heroku/mcp-server` | Heroku MCP Server | 18 | 19/19 | 1 | 0 | 0 | 0 | 0 | 0 |
+| `npm:@hubspot/mcp-server` |  | 18 | 0/19 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `npm:@kimtaeyoon83/mcp-server-youtube-transcript` | mcp-servers-youtube-transcript | 18 | 19/19 | 1 | 0 | 0 | 0 | 0 | 0 |
+| `npm:@modelcontextprotocol/server-aws-kb-retrieval` | aws-kb-retrieval-server | 18 | 19/19 | 1 | 0 | 0 | 0 | 0 | 0 |
+| `npm:@modelcontextprotocol/server-brave-search` |  | 18 | 0/19 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `npm:@modelcontextprotocol/server-everart` |  | 18 | 0/19 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `npm:@modelcontextprotocol/server-everything` | mcp-servers/everything | 18 | 19/19 | 3 | 2 | 0 | 0 | 0 | 0 |
+| `npm:@modelcontextprotocol/server-filesystem` | secure-filesystem-server | 18 | 19/19 | 3 | 2 | 2 | 2 | 0 | 10 |
+| `npm:@modelcontextprotocol/server-gdrive` |  | 18 | 0/19 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `npm:@modelcontextprotocol/server-github` | github-mcp-server | 18 | 19/19 | 1 | 0 | 0 | 0 | 0 | 0 |
+| `npm:@modelcontextprotocol/server-gitlab` |  | 18 | 0/19 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `npm:@modelcontextprotocol/server-google-maps` |  | 18 | 0/19 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `npm:@modelcontextprotocol/server-memory` | memory-server | 18 | 19/19 | 2 | 1 | 1 | 0 | 0 | 2 |
+| `npm:@modelcontextprotocol/server-puppeteer` | example-servers/puppeteer | 18 | 19/19 | 1 | 0 | 0 | 0 | 0 | 0 |
+| `npm:@modelcontextprotocol/server-sequential-thinking` | sequential-thinking-server | 18 | 19/19 | 2 | 1 | 0 | 0 | 0 | 0 |
+| `npm:@modelcontextprotocol/server-slack` |  | 18 | 0/19 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `npm:@notionhq/notion-mcp-server` | Notion API | 18 | 19/19 | 2 | 1 | 0 | 0 | 0 | 0 |
+| `npm:@playwright/mcp` | Playwright | 18 | 19/19 | 2 | 1 | 1 | 0 | 0 | 1 |
+| `npm:@sentry/mcp-server` |  | 18 | 0/19 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `npm:@stripe/mcp` |  | 18 | 0/19 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `npm:@supabase/mcp-server-supabase` |  | 18 | 0/19 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `npm:@upstash/context7-mcp` | Context7 | 18 | 19/19 | 9 | 8 | 0 | 0 | 0 | 0 |
+| `npm:@wonderwhy-er/desktop-commander` | desktop-commander | 18 | 19/19 | 3 | 2 | 0 | 0 | 0 | 0 |
+| `npm:exa-mcp-server` | exa-search-server | 18 | 19/19 | 3 | 2 | 0 | 0 | 0 | 0 |
+| `npm:firecrawl-mcp` | firecrawl-fastmcp | 18 | 19/19 | 5 | 4 | 4 | 0 | 2 | 7 |
+| `npm:mcp-server-kubernetes` | kubernetes | 18 | 19/19 | 1 | 0 | 0 | 0 | 0 | 0 |
+| `npm:tavily-mcp` | tavily-mcp | 18 | 19/19 | 1 | 0 | 0 | 0 | 0 | 0 |
+| `pypi:awslabs.aws-documentation-mcp-server` | awslabs.aws-documentation-mcp-server | 18 | 19/19 | 1 | 0 | 0 | 0 | 0 | 0 |
+| `pypi:duckduckgo-mcp-server` | ddg-search | 18 | 19/19 | 2 | 1 | 1 | 0 | 0 | 2 |
+| `pypi:markitdown-mcp` | markitdown | 18 | 19/19 | 1 | 0 | 0 | 0 | 0 | 0 |
+| `pypi:mcp-server-fetch` | mcp-fetch | 18 | 19/19 | 3 | 2 | 1 | 0 | 0 | 1 |
+| `pypi:mcp-server-git` | mcp-git | 18 | 19/19 | 3 | 2 | 1 | 1 | 0 | 14 |
+| `pypi:mcp-server-sqlite` |  | 18 | 0/19 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `pypi:mcp-server-time` | mcp-time | 18 | 19/19 | 3 | 2 | 1 | 0 | 0 | 3 |
