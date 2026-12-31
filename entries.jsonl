@@ -840,3 +840,5 @@
 {"server":"mcp-time","package":"pypi:mcp-server-time","version":"2026.12.25","tool":"get_time_ago","fp":"0fea8afa8a354563917d404936d7935ed8e2e55801e399b5fab4ec77b27c5230","first_seen":"2026-12-26"}
 {"server":"Context7","package":"npm:@upstash/context7-mcp","version":"4.9.21","tool":"resolve-library-id","fp":"594ee2b693e77b48886519a393ff346eb6d172b6ba5cb5caa0c9ca340ecff954","first_seen":"2026-12-29"}
 {"server":"Context7","package":"npm:@upstash/context7-mcp","version":"4.9.21","tool":"query-docs","fp":"9efc071048944431264cab5c35f85d2f2afdb8e1068b7e4915269faf41422974","first_seen":"2026-12-29"}
+{"server":"Context7","package":"npm:@upstash/context7-mcp","version":"4.9.22","tool":"resolve-library-id","fp":"9e8ecf52a4a22ef2e0a1ed934feab49aed7759baf63a33dab22f83f4b876921e","first_seen":"2026-12-31"}
+{"server":"Context7","package":"npm:@upstash/context7-mcp","version":"4.9.22","tool":"query-docs","fp":"b0390cff182c696acdca4b847e259716fd301da815cb73094caa5645adccf35c","first_seen":"2026-12-31"}
